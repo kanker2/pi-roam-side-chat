@@ -4,12 +4,14 @@ import {
   admitBySessionAccess,
   defineExtension,
   defineTask,
+  LiveDoc,
   type Message,
   type UserMessage,
 } from "@earendil-works/pi-roam/v1/worker"
 import { HarnessPlugins, SessionHarness } from "@earendil-works/pi-roam/v1/worker/harness"
 import { sideChatPlugin } from "../plugin.ts"
 import { snapshot } from "./context.ts"
+import { running } from "./live.ts"
 import { messages } from "./messages.ts"
 import { answer, type Request } from "./model.ts"
 import { SideChat, type Turn } from "./own.ts"
@@ -68,9 +70,10 @@ export default defineFacet((host, self) => {
             await open.ready(ctx)
             const source = await open.durable.conversation(conversationId(conversation), ctx)
             if (!source) throw invalid("args", "No such conversation")
-            const excerpt = history.length
-              ? ""
-              : snapshot((await source.entries({ order: "descending" }, 100, undefined, ctx)).items)
+            const { items } = await source.entries({ order: "descending" }, 100, undefined, ctx)
+            const excerpt = history.length ? "" : snapshot(items)
+            // Read at every question, and never kept in the history: it is stale by the next one.
+            const now = running(await open.durable.snapshot(LiveDoc, source.id, ctx), items)
             const user: UserMessage = {
               role: "user",
               content: excerpt
@@ -79,7 +82,15 @@ export default defineFacet((host, self) => {
               timestamp: Date.now(),
             }
             const request: Request = {
-              messages: [...history, user],
+              messages: [
+                ...history,
+                now
+                  ? {
+                      ...user,
+                      content: `Tool calls running now in the main conversation (quoted):\n${JSON.stringify(now)}\n\n${user.content}`,
+                    }
+                  : user,
+              ],
               signal: ctx.abortSignal,
               preview: (answer) => current.set({ id, question, answer }),
             }
