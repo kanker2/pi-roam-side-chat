@@ -1,16 +1,10 @@
 .pane {
   display: flex;
-  flex: 1;
   flex-direction: column;
   box-sizing: border-box;
-  block-size: 100%;
+  block-size: min(60dvh, 40rem);
   min-block-size: 0;
   min-inline-size: 0;
-  padding-block-start: var(--semantic-dimension-space-padding-medium);
-  padding-block-end: calc(
-    var(--semantic-dimension-space-padding-x-large) -
-    var(--semantic-dimension-space-padding-small)
-  );
   gap: var(--semantic-dimension-space-gap-medium);
 }
 
@@ -58,4 +52,50 @@
   --semantic-typography-prose-secondary-font-family: var(
     --semantic-typography-ui-secondary-font-family
   );
+}
+
+.back {
+  align-self: flex-start;
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.list li {
+  display: flex;
+  align-items: center;
+  border-block-end: 1px solid var(--semantic-color-border-secondary);
+}
+
+.saved {
+  display: flex;
+  flex: 1;
+  gap: var(--semantic-dimension-space-gap-medium);
+  min-inline-size: 0;
+  padding: var(--semantic-dimension-space-padding-medium) var(--semantic-dimension-space-padding-small);
+  border: 0;
+  background: none;
+  color: var(--semantic-color-text-primary);
+  font: var(--semantic-typography-ui-primary);
+  text-align: start;
+  cursor: pointer;
+}
+
+.saved:hover {
+  background: var(--semantic-color-background-fill-ghost-hover);
+}
+
+.question {
+  flex: 1;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.saved time {
+  color: var(--semantic-color-text-secondary);
+  font: var(--semantic-typography-ui-secondary);
 }
