@@ -55,7 +55,7 @@ const askCommand: Command = {
   icon: ChatBubbleIcon,
 }
 
-const web = plugin("narumiruna.side-chat")
+const web = plugin("session.side-chat")
 type Place = { session: SessionId; conversation: ConversationKey }
 const Showing = web.pageSlot<Place | undefined>("showing", { initial: undefined })
 

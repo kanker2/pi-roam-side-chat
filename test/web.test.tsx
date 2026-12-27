@@ -17,7 +17,7 @@ test("the window: sending and stopping a follow-up leave the main draft alone", 
     {
       as: { person: ids.person("owner"), name: "Owner", owner: true },
       builtIns: ["commands", "things", "transcript", "mentions", "preferences"],
-      facets: [{ name: "narumiruna.side-chat", facet: sideChatWeb }],
+      facets: [{ name: "session.side-chat", facet: sideChatWeb }],
       serve: [
         {
           session: target.session,
