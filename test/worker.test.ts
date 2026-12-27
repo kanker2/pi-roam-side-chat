@@ -82,8 +82,8 @@ test("Side Chat uses the session model, keeps follow-ups per pane and leaves the
     const before = await feed.entries({ limit: 100 }, ctx)
     const side = withTicks(await ctx.get(SideChat, { ...target, pane: "one" }), "send")
     assert.ok(side)
-    await side.ask("Why?", ctx)
-    await side.ask("Tell me more", ctx)
+    await side.ask({ question: "Why?", model: null }, ctx)
+    await side.ask({ question: "Tell me more", model: null }, ctx)
     assert.deepEqual(
       side.turns.value.map(({ question, answer }) => [question, answer]),
       [
@@ -103,13 +103,13 @@ test("Side Chat uses the session model, keeps follow-ups per pane and leaves the
     )
     const [thread] = fresh.threads.value
     await fresh.show(thread!.id, ctx)
-    await fresh.ask("And later?", ctx)
+    await fresh.ask({ question: "And later?", model: null }, ctx)
     assert.deepEqual(
       fresh.turns.value.map(({ answer }) => answer),
       ["First reply", "Follow-up reply", "Later reply"],
     )
     // An unsolicited tool request isn't executed or added to the thread.
-    await assert.rejects(fresh.ask("Can you fetch my notes?", ctx))
+    await assert.rejects(fresh.ask({ question: "Can you fetch my notes?", model: null }, ctx))
     assert.deepEqual(await feed.entries({ limit: 100 }, ctx), before)
     await fresh.back(ctx)
     assert.deepEqual(fresh.turns.value, [])

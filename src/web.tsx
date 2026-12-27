@@ -15,7 +15,8 @@ import {
   uuidv7,
   withCancel,
 } from "@earendil-works/pi-roam/v1"
-import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness"
+import type { ConversationKey, ModelChoice } from "@earendil-works/pi-roam/v1/harness"
+import { ConversationChoice } from "@earendil-works/pi-roam/v1/sessions"
 import {
   type Access,
   ArrowBackIcon,
@@ -41,6 +42,7 @@ import {
   type ComposerButtonProps,
   composerPart,
 } from "@earendil-works/pi-roam/v1/web/transcript"
+import { ModelPicker, useSessionModels } from "@earendil-works/pi-roam/v1/web/providers"
 import { memo, useEffect, useRef, useState } from "react"
 import { sideChatPlugin } from "../plugin.ts"
 import { messages } from "./messages.ts"
@@ -101,6 +103,7 @@ function SideChatSheet() {
 }
 
 const READ = ["turns", "current", "threads"] as const
+const CHOICE = ["model"] as const
 
 export function SideChatPane({ session, conversation }: Place) {
   const [pane] = useState(() => uuidv7())
@@ -116,7 +119,13 @@ export function SideChatPane({ session, conversation }: Place) {
     case "ready": {
       const send = hold.held.can.send
       return send ? (
-        <Thread key={`${session}/${conversation}`} send={send} {...hold.held.data} />
+        <Thread
+          key={`${session}/${conversation}`}
+          session={session}
+          conversation={conversation}
+          send={send}
+          {...hold.held.data}
+        />
       ) : (
         <NotAvailable />
       )
@@ -125,11 +134,15 @@ export function SideChatPane({ session, conversation }: Place) {
 }
 
 function Thread({
+  session,
+  conversation,
   send,
   turns,
   current,
   threads,
 }: {
+  session: SessionId
+  conversation: ConversationKey
   send: Access<typeof SideChat, "send">
   turns: Turn[]
   current: Turn | null
@@ -142,6 +155,12 @@ function Thread({
   const stop = useRef<() => void>(undefined)
   const [draft, setDraft] = useState<ComposerValue>([])
   const [error, setError] = useState<string>()
+  // `null` until picked: the chat's model with the least thinking.
+  const [model, setModel] = useState<ModelChoice | null>(null)
+  const chat = useHeld(ConversationChoice, { session, conversation }, CHOICE)
+  const offered = useSessionModels(session, "own")
+  const chatModel = chat.kind === "ready" ? chat.held.data.model : null
+  const shown = model ?? (chatModel && { ...chatModel, thinking: "off" as const })
   const { run, pending } = useAction(send)
   const { overlap } = useAction(send)
   const busy = pending || current !== null
@@ -177,7 +196,7 @@ function Thread({
       follow.current = true
       setError(undefined)
       setDraft([])
-      await send.ask(question, context)
+      await send.ask({ question, model }, context)
     })
     if (result.kind === "busy") return
     if (result.kind === "failed") {
@@ -270,6 +289,12 @@ function Thread({
             </Composer.Controls>
           </Composer.InputGroup>
           <Composer.Footer className={styles.footer}>
+            <ModelPicker
+              models={offered.kind === "ready" ? offered.rows : undefined}
+              value={shown}
+              onChange={setModel}
+              variant="ghost"
+            />
             <span>{t("footer")}</span>
           </Composer.Footer>
         </Composer.Panel>
