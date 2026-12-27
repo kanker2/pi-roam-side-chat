@@ -1,12 +1,11 @@
 {
-  "name": "@narumitw/pi-roam-side-chat",
+  "name": "pi-roam-side-chat",
   "version": "0.1.0",
   "type": "module",
-  "description": "Ask temporary side questions in a right-hand pane without interrupting the Pi Roam conversation.",
+  "description": "Ask side questions in a floating window without interrupting the Pi Roam conversation.",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/narumiruna/pi-roam-plugins.git",
-    "directory": "packages/side-chat"
+    "url": "git+https://github.com/kanker2/pi-roam-side-chat.git"
   },
   "files": [
     "plugin.json",
@@ -26,7 +25,8 @@
     "@testing-library/dom": "10.4.2",
     "@testing-library/user-event": "14.6.14",
     "@types/node": "22.19.19",
-    "jsdom": "31.0.1"
+    "jsdom": "31.0.1",
+    "typescript": "7.1.1-rc"
   },
   "scripts": {
     "build": "tsc -p .",

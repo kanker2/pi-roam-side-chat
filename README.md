@@ -4,7 +4,11 @@ Ask side questions in a floating window over the Pi Roam conversation. Pi keeps 
 
 ## Quick start
 
-From the repository root, run `pi-roam plugin install .`. Choose **Apply** if prompted.
+Requires Pi Roam 1.10 or later. Run the command below, or paste the source in **Plugins → Add plugin**. Choose **Apply** if prompted.
+
+```sh
+pi-roam plugin install git:github.com/kanker2/pi-roam-side-chat
+```
 
 1. Open a session with a model selected and permission to send messages.
 2. Select the chat bubble button in the message box, or press **Ctrl+K** (**Cmd+K** on macOS) and search for **Side Chat**.
