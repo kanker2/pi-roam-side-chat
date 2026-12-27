@@ -1,4 +1,4 @@
-import { defineFacet, forbidden, invalid, until, uuidv7 } from "@earendil-works/pi-roam/v1"
+import { type Context, defineFacet, forbidden, invalid, until, uuidv7, type PiRoamPrincipal } from "@earendil-works/pi-roam/v1"
 import { conversationId } from "@earendil-works/pi-roam/v1/harness"
 import {
   admitBySessionAccess,
@@ -14,7 +14,8 @@ import { snapshot } from "./context.ts"
 import { running } from "./live.ts"
 import { messages } from "./messages.ts"
 import { answer, type Request } from "./model.ts"
-import { SideChat, type Turn } from "./own.ts"
+import { SideChat, type Summary, type Turn } from "./own.ts"
+import { type Saved, Threads } from "./store.ts"
 
 export default defineFacet((host, self) => {
   // The task runtime owns Roam's authorized models. Persist only an opaque ID,
@@ -53,25 +54,97 @@ export default defineFacet((host, self) => {
       const harness = object.registry(SessionHarness)
       const turns = object.writable<Turn[]>([])
       const current = object.writable<Turn | null>(null)
-      const history: Message[] = []
+      const threads = object.writable<Summary[]>([])
+      let history: Message[] = []
+      let thread = uuidv7()
+      // A new or reopened thread gets a snapshot of the main conversation as it is now.
+      let attach = true
+
+      const person = (principal: PiRoamPrincipal | undefined) => {
+        if (principal?.kind !== "person") throw forbidden("Side Chat requires a person")
+        return principal.person
+      }
+      const conversationOf = async (ctx: Context) => {
+        const open = await until(harness, (value) => value !== undefined, ctx)
+        if (!open || open.closing) throw forbidden("Session closed")
+        await open.ready(ctx)
+        const source = await open.durable.conversation(conversationId(conversation), ctx)
+        if (!source) throw invalid("args", "No such conversation")
+        return { open, source }
+      }
+      const saved = async (by: string, ctx: Context) => {
+        const { open, source } = await conversationOf(ctx)
+        const doc = await open.durable.snapshot(Threads, source.id, ctx)
+        return (doc?.threads ?? []).filter((item) => item.person === by)
+      }
+      const list = async (by: string, ctx: Context) => {
+        threads.set(
+          (await saved(by, ctx))
+            .map(({ id, at, turns }) => ({ id, at, question: turns[0]!.question.slice(0, 120) }))
+            .sort((a, b) => b.at - a.at),
+        )
+      }
+      const idle = () => {
+        if (current.value) throw invalid("args", "Side Chat is answering")
+      }
+      const start = () => {
+        history = []
+        thread = uuidv7()
+        attach = true
+        turns.set([])
+      }
+
       return {
         turns: () => object.derive([turns], ([value]) => value),
         current: () => object.derive([current], ([value]) => value),
+        threads: () => object.derive([threads], ([value]) => value),
+        refresh: async (ctx) => {
+          await list(person(ctx.principal), ctx)
+          return null
+        },
+        show: async (id, ctx) => {
+          idle()
+          const found = (await saved(person(ctx.principal), ctx)).find((item) => item.id === id)
+          if (!found) throw invalid("args", "No such Side Chat")
+          thread = found.id
+          attach = true
+          history = found.turns.flatMap((turn): Message[] => [
+            { role: "user", content: turn.question, timestamp: turn.at },
+            turn.reply as unknown as Message,
+          ])
+          turns.set(found.turns.map(({ id, question, answer }) => ({ id, question, answer })))
+          return null
+        },
+        back: async (ctx) => {
+          idle()
+          start()
+          await list(person(ctx.principal), ctx)
+          return null
+        },
+        remove: async (id, ctx) => {
+          idle()
+          const by = person(ctx.principal)
+          const { source } = await conversationOf(ctx)
+          await source.commit(async (tx) => {
+            const doc = await tx.doc(Threads, source.id)
+            const index = doc.threads.findIndex((item) => item.id === id && item.person === by)
+            if (index >= 0) doc.threads.splice(index, 1)
+          }, ctx)
+          if (id === thread) start()
+          await list(by, ctx)
+          return null
+        },
         ask: async (text, ctx) => {
-          if (ctx.principal?.kind !== "person") throw forbidden("Side Chat requires a person")
+          const by = person(ctx.principal)
           const question = text.trim()
           if (!question || current.value)
             throw invalid("args", "Expected one non-empty Side Chat question at a time")
           const id = uuidv7()
           current.set({ id, question, answer: "" })
           try {
-            const open = await until(harness, (value) => value !== undefined, ctx)
-            if (!open || open.closing) throw forbidden("Session closed")
-            await open.ready(ctx)
-            const source = await open.durable.conversation(conversationId(conversation), ctx)
-            if (!source) throw invalid("args", "No such conversation")
+            const { open, source } = await conversationOf(ctx)
             const { items } = await source.entries({ order: "descending" }, 100, undefined, ctx)
-            const excerpt = history.length ? "" : snapshot(items)
+            const excerpt = attach ? snapshot(items) : ""
             // Read at every question, and never kept in the history: it is stale by the next one.
             const now = running(await open.durable.snapshot(LiveDoc, source.id, ctx), items)
             const user: UserMessage = {
@@ -113,7 +186,16 @@ export default defineFacet((host, self) => {
                 message: messages.message(response ?? "failed"),
               })
             }
+            // Kept in memory with its snapshot, for the follow-ups; saved without it.
             history.push(user, response.reply)
+            attach = false
+            const turn = { id, question, answer: response.answer, at: user.timestamp, reply: response.reply as unknown as Saved["turns"][number]["reply"] }
+            await source.commit(async (tx) => {
+              const doc = await tx.doc(Threads, source.id)
+              const found = doc.threads.find((item) => item.id === thread && item.person === by)
+              if (found) found.turns.push(turn)
+              else doc.threads.push({ id: thread, person: by, at: turn.at, turns: [turn] } satisfies Saved)
+            }, ctx)
             turns.set([...turns.value, { id, question, answer: response.answer }])
             return null
           } finally {

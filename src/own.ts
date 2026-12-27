@@ -2,6 +2,7 @@ import {
   arr,
   method,
   nul,
+  num,
   obj,
   Session,
   SessionId,
@@ -16,12 +17,23 @@ export const QUESTION_LIMIT = 16_000
 const Turn = obj({ id: str(), question: str(), answer: str() })
 export type Turn = Static<typeof Turn>
 
+// A saved thread in the list: its first question and when it was asked.
+const Summary = obj({ id: str(), question: str(), at: num() })
+export type Summary = Static<typeof Summary>
+
 export const SideChat = sideChatPlugin.remote("thread", {
-  version: 1,
+  version: 2,
   params: { session: SessionId, conversation: ConversationKey, pane: str({ min: 1, max: 64 }) },
   hostAddress: ({ session }) => Session({ session }),
   admission: obj({}),
-  state: { turns: arr(Turn), current: union([Turn, nul()]) },
-  methods: { ask: method(str({ min: 1, max: QUESTION_LIMIT })) },
-  ticks: { send: { gives: ["turns", "current", "ask"] } },
+  state: { turns: arr(Turn), current: union([Turn, nul()]), threads: arr(Summary) },
+  methods: {
+    ask: method(str({ min: 1, max: QUESTION_LIMIT })),
+    // The list of the caller's saved threads; `show` opens one, `back` leaves it.
+    refresh: method(),
+    show: method(str()),
+    back: method(),
+    remove: method(str()),
+  },
+  ticks: { send: { gives: ["turns", "current", "threads", "ask", "refresh", "show", "back", "remove"] } },
 })

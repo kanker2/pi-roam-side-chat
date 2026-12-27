@@ -3,44 +3,14 @@ import { test } from "node:test"
 import { allow, constant, BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1"
 import { ids, ROOT_CONVERSATION } from "@earendil-works/pi-roam/v1/testing"
 import { insertText, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page"
-import { useRegistry } from "@earendil-works/pi-roam/v1/web"
-import {
-  SessionCommands,
-  SessionParts,
-  SessionSideProvider,
-} from "@earendil-works/pi-roam/v1/web/transcript"
 import { waitFor } from "@testing-library/dom"
-import { useState } from "react"
-import { SideChat, type Turn } from "../src/own.ts"
+import { SideChat, type Summary, type Turn } from "../src/own.ts"
+import { SideChatPane } from "../src/web.tsx"
 import sideChatWeb from "../web.tsx"
 
 const target = { session: ids.session("s1"), conversation: ROOT_CONVERSATION }
 
-function Session() {
-  const [opened, setOpened] = useState("")
-  const part = useRegistry(SessionParts)?.find((p) => p.part === opened)
-  if (part?.slot === "side") {
-    assert.equal(part.placement, "beside")
-    assert.equal(part.opens, "menu")
-    assert.equal(part.keepMounted, true)
-  }
-  return (
-    <SessionSideProvider
-      value={{
-        area: "test",
-        open: (token: string | { part: string }) => {
-          if (typeof token !== "string") setOpened(token.part)
-        },
-      }}
-    >
-      <SessionCommands {...target} />
-      <textarea aria-label="Main draft" defaultValue="Stay here" />
-      {part?.slot === "side" && <part.component {...target} piece={[]} onPiece={() => {}} />}
-    </SessionSideProvider>
-  )
-}
-
-test("Ctrl+K opens the side pane; sending and stopping a follow-up leave the main draft alone", async (t) => {
+test("the window: sending and stopping a follow-up leave the main draft alone", async (t) => {
   const questions: string[] = []
   let stopped = false
   const page = await pageStandIns(
@@ -58,9 +28,27 @@ test("Ctrl+K opens the side pane; sending and stopping a follow-up leave the mai
                 assert.deepEqual({ session, conversation }, target)
                 const turns = self.writable<Turn[]>([])
                 const current = self.writable<Turn | null>(null)
+                const threads = self.writable<Summary[]>([])
                 return {
                   turns: () => self.derive([turns], ([value]) => value),
                   current: () => self.derive([current], ([value]) => value),
+                  threads: () => self.derive([threads], ([value]) => value),
+                  refresh: async () => {
+                    threads.set([{ id: "old", question: "Old question", at: 0 }])
+                    return null
+                  },
+                  show: async () => {
+                    turns.set([{ id: "o", question: "Old question", answer: "Old answer" }])
+                    return null
+                  },
+                  back: async () => {
+                    turns.set([])
+                    return null
+                  },
+                  remove: async () => {
+                    threads.set([])
+                    return null
+                  },
                   ask: async (question, ctx) => {
                     questions.push(question)
                     if (questions.length === 1) {
@@ -86,13 +74,22 @@ test("Ctrl+K opens the side pane; sending and stopping a follow-up leave the mai
     context,
   )
   t.after(() => page.close(context))
-  page.render(<Session />)
+  // A page hold mounts in the app's frame, not here: render what the window holds.
+  page.render(
+    <>
+      <textarea aria-label="Main draft" defaultValue="Stay here" />
+      <SideChatPane {...target} />
+    </>,
+  )
   const { screen, user } = page
-  await user.keyboard("{Control>}k{/Control}")
-  await user.click(await screen.findByText("Side Chat: Ask a side question"))
   const field = await screen.findByRole("textbox", { name: "Ask a side question…" })
   assert.ok(screen.getByRole("log", { name: "Side Chat" }))
   assert.deepEqual(questions, [])
+  await user.click(await screen.findByRole("button", { name: /^Old question/ }))
+  await screen.findByText("Old answer")
+  await user.click(screen.getByRole("button", { name: "All side chats" }))
+  await user.click(await screen.findByRole("button", { name: "Delete: Old question" }))
+  await waitFor(() => assert.equal(screen.queryByText("Old question"), null))
   await user.click(field)
   insertText(field, "Explain?")
   await user.keyboard("{Enter}")

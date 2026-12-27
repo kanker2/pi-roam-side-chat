@@ -42,7 +42,7 @@ test("Side Chat uses the session model, keeps follow-ups per pane and leaves the
     {
       workspace: root,
       by,
-      script: ["First reply", "Follow-up reply", callAnswer("read", { path: "notes" })],
+      script: ["First reply", "Follow-up reply", "Later reply", callAnswer("read", { path: "notes" })],
     },
     context,
   )
@@ -84,8 +84,6 @@ test("Side Chat uses the session model, keeps follow-ups per pane and leaves the
     assert.ok(side)
     await side.ask("Why?", ctx)
     await side.ask("Tell me more", ctx)
-    // An unsolicited tool request isn't executed or added to the thread.
-    await assert.rejects(side.ask("Can you fetch my notes?", ctx))
     assert.deepEqual(
       side.turns.value.map(({ question, answer }) => [question, answer]),
       [
@@ -97,6 +95,26 @@ test("Side Chat uses the session model, keeps follow-ups per pane and leaves the
     const fresh = withTicks(await ctx.get(SideChat, { ...target, pane: "two" }), "send")
     assert.ok(fresh)
     assert.deepEqual(fresh.turns.value, [])
+    // The answered thread is saved: another window lists it, continues it and deletes it.
+    await fresh.refresh(ctx)
+    assert.deepEqual(
+      fresh.threads.value.map(({ question }) => question),
+      ["Why?"],
+    )
+    const [thread] = fresh.threads.value
+    await fresh.show(thread!.id, ctx)
+    await fresh.ask("And later?", ctx)
+    assert.deepEqual(
+      fresh.turns.value.map(({ answer }) => answer),
+      ["First reply", "Follow-up reply", "Later reply"],
+    )
+    // An unsolicited tool request isn't executed or added to the thread.
+    await assert.rejects(fresh.ask("Can you fetch my notes?", ctx))
     assert.deepEqual(await feed.entries({ limit: 100 }, ctx), before)
+    await fresh.back(ctx)
+    assert.deepEqual(fresh.turns.value, [])
+    assert.equal(fresh.threads.value.length, 1)
+    await fresh.remove(thread!.id, ctx)
+    assert.deepEqual(fresh.threads.value, [])
   }, context)
 })

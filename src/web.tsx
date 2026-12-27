@@ -3,33 +3,48 @@ import {
   Composer,
   type ComposerActions,
   type ComposerValue,
+  Button,
+  IconButton,
   Message,
   Text,
 } from "@earendil-works/elanor-react"
-import { defineFacet, Translations, uuidv7, withCancel } from "@earendil-works/pi-roam/v1"
+import {
+  defineFacet,
+  type SessionId,
+  Translations,
+  uuidv7,
+  withCancel,
+} from "@earendil-works/pi-roam/v1"
+import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness"
 import {
   type Access,
+  ArrowBackIcon,
+  CloseIcon,
   ChatBubbleIcon,
   type Command,
   command,
   ErrorLine,
   NotAvailable,
+  pageHold,
   plugin,
+  SheetFrame,
+  slotOf,
   useAction,
   useCommand,
   useHeld,
+  useHost,
   useMessages,
+  usePageSlot,
+  useSheet,
 } from "@earendil-works/pi-roam/v1/web"
 import {
-  SessionParts,
-  type SideCommandsProps,
-  type SidePartProps,
-  sidePart,
+  type ComposerButtonProps,
+  composerPart,
 } from "@earendil-works/pi-roam/v1/web/transcript"
 import { memo, useEffect, useRef, useState } from "react"
 import { sideChatPlugin } from "../plugin.ts"
 import { messages } from "./messages.ts"
-import { QUESTION_LIMIT, SideChat, type Turn } from "./own.ts"
+import { QUESTION_LIMIT, SideChat, type Summary, type Turn } from "./own.ts"
 import styles from "./side-chat.module.css"
 
 const askCommand: Command = {
@@ -38,30 +53,56 @@ const askCommand: Command = {
   icon: ChatBubbleIcon,
 }
 
+const web = plugin("narumiruna.side-chat")
+type Place = { session: SessionId; conversation: ConversationKey }
+const Showing = web.pageSlot<Place | undefined>("showing", { initial: undefined })
+
 export default defineFacet((_host, self) => {
   command(self, askCommand)
   self.contribute(Translations, messages.translations)
-  self.contribute(SessionParts, [
-    sidePart({
-      token: plugin("narumiruna.side-chat").sidePart<undefined>("pane"),
-      title: messages.message("title"),
-      icon: ChatBubbleIcon,
-      placement: "beside",
-      keepMounted: true,
-      commands: SideChatCommands,
-      component: SideChatPane,
-    }),
-  ])
+  composerPart(self, { slot: "controls", part: web.id("button"), component: SideChatButton })
+  pageHold(self, SideChatSheet)
 })
 
-function SideChatCommands({ open }: SideCommandsProps<undefined>) {
-  useCommand(askCommand, () => open())
-  return null
+function SideChatButton({ where: { session, conversation } }: ComposerButtonProps) {
+  return session && conversation ? (
+    <Launcher session={session} conversation={conversation} />
+  ) : null
 }
 
-const READ = ["turns", "current"] as const
+function Launcher(place: Place) {
+  const { t } = useMessages(messages)
+  const host = useHost()
+  const show = () => {
+    slotOf(host, Showing).set(place)
+  }
+  useCommand(askCommand, show)
+  return (
+    <IconButton aria-label={t("title")} title={t("title")} hierarchy="tertiary" onClick={show}>
+      <ChatBubbleIcon />
+    </IconButton>
+  )
+}
 
-function SideChatPane({ session, conversation }: SidePartProps<undefined>) {
+// A floating window, not a pane: closing it discards the thread.
+function SideChatSheet() {
+  const { t } = useMessages(messages)
+  const [place, setPlace] = usePageSlot(Showing)
+  const { open, isOpen, close } = useSheet()
+  useEffect(() => {
+    if (place) open("side-chat", { ended: () => setPlace(undefined) })
+  }, [open, place, setPlace])
+  if (!place || !isOpen("side-chat")) return null
+  return (
+    <SheetFrame title={t("title")} onClose={close}>
+      <SideChatPane {...place} />
+    </SheetFrame>
+  )
+}
+
+const READ = ["turns", "current", "threads"] as const
+
+export function SideChatPane({ session, conversation }: Place) {
   const [pane] = useState(() => uuidv7())
   const hold = useHeld(SideChat, { session, conversation, pane }, READ)
   const { t } = useMessages(messages)
@@ -87,10 +128,12 @@ function Thread({
   send,
   turns,
   current,
+  threads,
 }: {
   send: Access<typeof SideChat, "send">
   turns: Turn[]
   current: Turn | null
+  threads: Summary[]
 }) {
   const { t } = useMessages(messages)
   const scroll = useRef<HTMLDivElement>(null)
@@ -100,6 +143,7 @@ function Thread({
   const [draft, setDraft] = useState<ComposerValue>([])
   const [error, setError] = useState<string>()
   const { run, pending } = useAction(send)
+  const { overlap } = useAction(send)
   const busy = pending || current !== null
   const text = draft.join("").trim()
   const tooLong = text.length > QUESTION_LIMIT
@@ -107,8 +151,17 @@ function Thread({
 
   useEffect(() => {
     editor.current?.focus()
+    void overlap((ctx) => send.refresh(ctx))
     return () => stop.current?.()
-  }, [])
+  }, [send, overlap])
+
+  // Opening, leaving and deleting a saved thread.
+  const act = async (action: Parameters<typeof overlap>[0]) => {
+    setError(undefined)
+    const result = await overlap(action)
+    if (result.kind === "failed") setError(result.error)
+    editor.current?.focus()
+  }
 
   useEffect(() => {
     const list = scroll.current
@@ -141,6 +194,15 @@ function Thread({
 
   return (
     <div className={styles.pane}>
+      {turns.length > 0 && !current && (
+        <Button
+          className={styles.back}
+          hierarchy="tertiary"
+          onClick={() => act((ctx) => send.back(ctx))}
+        >
+          <ArrowBackIcon /> {t("back")}
+        </Button>
+      )}
       <div
         className={styles.thread}
         ref={scroll}
@@ -150,7 +212,38 @@ function Thread({
           follow.current = list.scrollHeight - list.scrollTop - list.clientHeight < 40
         }}
       >
-        {turns.length === 0 && !current && <div className={styles.intro}>{t("intro")}</div>}
+        {turns.length === 0 && !current && threads.length === 0 && (
+          <div className={styles.intro}>{t("intro")}</div>
+        )}
+        {turns.length === 0 && !current && threads.length > 0 && (
+          <ul className={styles.list} aria-label={t("previous")}>
+            {threads.map((item) => (
+              <li key={item.id}>
+                <button
+                  type="button"
+                  className={styles.saved}
+                  onClick={() => act((ctx) => send.show(item.id, ctx))}
+                >
+                  <span className={styles.question}>{item.question}</span>
+                  <time dateTime={new Date(item.at).toISOString()}>
+                    {new Date(item.at).toLocaleString(undefined, {
+                      dateStyle: "short",
+                      timeStyle: "short",
+                    })}
+                  </time>
+                </button>
+                <IconButton
+                  aria-label={`${t("remove")}: ${item.question}`}
+                  title={t("remove")}
+                  hierarchy="tertiary"
+                  onClick={() => act((ctx) => send.remove(item.id, ctx))}
+                >
+                  <CloseIcon />
+                </IconButton>
+              </li>
+            ))}
+          </ul>
+        )}
         {turns.map((turn) => (
           <Exchange key={turn.id} turn={turn} />
         ))}
