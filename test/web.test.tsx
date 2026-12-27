@@ -49,7 +49,7 @@ test("the window: sending and stopping a follow-up leave the main draft alone", 
                     threads.set([])
                     return null
                   },
-                  ask: async (question, ctx) => {
+                  ask: async ({ question }, ctx) => {
                     questions.push(question)
                     if (questions.length === 1) {
                       turns.set([{ id: "one", question, answer: "First reply" }])

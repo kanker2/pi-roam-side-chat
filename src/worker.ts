@@ -134,7 +134,7 @@ export default defineFacet((host, self) => {
           await list(by, ctx)
           return null
         },
-        ask: async (text, ctx) => {
+        ask: async ({ question: text, model }, ctx) => {
           const by = person(ctx.principal)
           const question = text.trim()
           if (!question || current.value)
@@ -155,6 +155,7 @@ export default defineFacet((host, self) => {
               timestamp: Date.now(),
             }
             const request: Request = {
+              choice: model,
               messages: [
                 ...history,
                 now

@@ -1,3 +1,4 @@
+import { level } from "../src/model.ts"
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { INPUT_ENTRY } from "@earendil-works/pi-roam/v1/harness"
@@ -60,4 +61,10 @@ test("the most recent 40,000 characters win", () => {
   const excerpt = snapshot([user("recent"), user("x".repeat(50_000))])
   assert.equal(excerpt.length, 40_000)
   assert.ok(excerpt.endsWith("\n\nuser: recent"))
+})
+
+test("the least thinking a model has", () => {
+  assert.equal(level({ reasoning: false }, "high"), "off")
+  assert.equal(level({ reasoning: true }, "off"), "off")
+  assert.equal(level({ reasoning: true, thinkingLevelMap: { off: null } }, "off"), "minimal")
 })
