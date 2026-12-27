@@ -13,3 +13,7 @@ From the repository root, run `npm ci` and `pi-roam plugin install ./packages/si
 Side Chat sends your question and a text snapshot to the conversation’s model provider. The snapshot uses up to 40,000 characters of user messages and Pi replies from the latest 100 entries. It excludes tools, thinking, attachments and expanded mentions. Follow-ups use the same snapshot and completed side answers, not later main messages. Model usage may incur charges.
 
 Side Chat has no tools and never posts to the main conversation. The thread is temporary: closing the pane, reloading the page or restarting the worker discards it. Open Side Chat from the menu, not with a slash command in the main composer.
+
+## Origin
+
+Copy of `packages/side-chat/` from https://github.com/narumiruna/pi-roam-plugins (MIT, see `LICENSE`), with local changes.
