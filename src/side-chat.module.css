@@ -99,3 +99,10 @@
   color: var(--semantic-color-text-secondary);
   font: var(--semantic-typography-ui-secondary);
 }
+
+/* Phones: the sheet fills the screen, so the pane does too and the composer stays at the bottom. */
+@media (max-width: 47.99rem) {
+  .pane {
+    block-size: 100%;
+  }
+}
