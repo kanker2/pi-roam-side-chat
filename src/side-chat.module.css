@@ -34,6 +34,7 @@
 }
 
 .controls {
+  flex-wrap: wrap;
   justify-content: flex-end;
 }
 
@@ -113,6 +114,10 @@
 
 .actions {
   display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  min-inline-size: 0;
+  align-items: center;
   justify-content: flex-end;
   gap: 0.5rem;
 }

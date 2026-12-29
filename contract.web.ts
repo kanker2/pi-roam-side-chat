@@ -21,8 +21,12 @@ export type ThreadActionProps = {
   session: SessionId
   conversation: ConversationKey
   read: (context: Context) => Promise<Exported>
+  /** Deletes the open thread from the caller's saved side chats; your action is unmounted by it. */
+  discard: (context: Context) => Promise<void>
+  /** Closes the Side Chat window. Works after `discard`. */
+  close: () => void
 }
-/** Drawn over an open thread that has answers and none in progress. */
+/** Drawn in the question box, over an open thread that has answers and none in progress. */
 export type ThreadAction = { id: string; component: ComponentType<ThreadActionProps> }
 export const ThreadActions = base("session.side-chat").registry<
   readonly ThreadAction[],

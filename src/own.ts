@@ -25,7 +25,7 @@ const Summary = obj({ id: str(), question: str(), at: num() })
 export type Summary = Static<typeof Summary>
 
 export const SideChat = sideChatPlugin.remote("thread", {
-  version: 4,
+  version: 5,
   params: { session: SessionId, conversation: ConversationKey, pane: str({ min: 1, max: 64 }), point: int({ min: 0 }) },
   hostAddress: ({ session }) => Session({ session }),
   admission: obj({}),
@@ -45,10 +45,12 @@ export const SideChat = sideChatPlugin.remote("thread", {
     show: method(str()),
     back: method(),
     remove: method(str()),
+    // Removes the open thread.
+    discard: method(),
     read: method(
       obj({}),
       obj({ at: int(), turns: arr(obj({ question: str(), reply: unknown() })) }),
     ),
   },
-  ticks: { send: { gives: ["turns", "current", "threads", "about", "branchable", "read", "ask", "refresh", "show", "back", "remove"] } },
+  ticks: { send: { gives: ["turns", "current", "threads", "about", "branchable", "read", "ask", "refresh", "show", "back", "remove", "discard"] } },
 })

@@ -119,6 +119,20 @@ export default defineFacet((host, self) => {
         turns.set([])
       }
 
+      const remove = async (id: string, by: string, ctx: Context) => {
+        idle()
+        const { source } = await conversationOf(ctx)
+        await source.commit(async (tx) => {
+          const doc = await tx.doc(Threads, source.id)
+          const index = doc.threads.findIndex((item) => item.id === id && item.person === by)
+          if (index >= 0) doc.threads.splice(index, 1)
+        }, ctx)
+        if (id === thread) start()
+        await describe(ctx)
+        await list(by, ctx)
+        return null
+      }
+
       return {
         turns: () => object.derive([turns], ([value]) => value),
         current: () => object.derive([current], ([value]) => value),
@@ -160,19 +174,8 @@ export default defineFacet((host, self) => {
           await list(person(ctx.principal), ctx)
           return null
         },
-        remove: async (id, ctx) => {
-          idle()
-          const by = person(ctx.principal)
-          const { source } = await conversationOf(ctx)
-          await source.commit(async (tx) => {
-            const doc = await tx.doc(Threads, source.id)
-            const index = doc.threads.findIndex((item) => item.id === id && item.person === by)
-            if (index >= 0) doc.threads.splice(index, 1)
-          }, ctx)
-          if (id === thread) start()
-          await list(by, ctx)
-          return null
-        },
+        remove: (id, ctx) => remove(id, person(ctx.principal), ctx),
+        discard: (ctx) => remove(thread, person(ctx.principal), ctx),
         ask: async ({ question: text, model }, ctx) => {
           const by = person(ctx.principal)
           const question = text.trim()

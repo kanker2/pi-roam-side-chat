@@ -98,7 +98,11 @@ function SideChatSheet() {
   if (!place || !isOpen("side-chat")) return null
   return (
     <SheetFrame title={t("title")} onClose={close}>
-      <SideChatPane key={`${place.session}/${place.conversation}/${place.point}`} {...place} />
+      <SideChatPane
+        key={`${place.session}/${place.conversation}/${place.point}`}
+        {...place}
+        close={close}
+      />
     </SheetFrame>
   )
 }
@@ -106,7 +110,12 @@ function SideChatSheet() {
 const READ = ["turns", "current", "threads", "about", "branchable"] as const
 const CHOICE = ["model"] as const
 
-export function SideChatPane({ session, conversation, point }: Place) {
+export function SideChatPane({
+  session,
+  conversation,
+  point,
+  close = () => {},
+}: Place & { close?: () => void }) {
   const [pane] = useState(() => uuidv7())
   const hold = useHeld(
     SideChat,
@@ -129,6 +138,7 @@ export function SideChatPane({ session, conversation, point }: Place) {
           session={session}
           conversation={conversation}
           send={send}
+          close={close}
           {...hold.held.data}
         />
       ) : (
@@ -142,6 +152,7 @@ function Thread({
   session,
   conversation,
   send,
+  close,
   turns,
   current,
   threads,
@@ -151,6 +162,7 @@ function Thread({
   session: SessionId
   conversation: ConversationKey
   send: Access<typeof SideChat, "send">
+  close: () => void
   turns: Turn[]
   current: Turn | null
   threads: Summary[]
@@ -160,6 +172,9 @@ function Thread({
   const { t } = useMessages(messages)
   const actions = useRegistry(ThreadActions)
   const read = (context: Context): Promise<Exported> => send.read({}, context)
+  const discard = async (context: Context) => {
+    await send.discard(context)
+  }
   const scroll = useRef<HTMLDivElement>(null)
   const follow = useRef(true)
   const editor = useRef<ComposerActions>(null)
@@ -238,13 +253,6 @@ function Thread({
           {t("about")} “{about}”
         </Text>
       )}
-      {branchable && turns.length > 0 && !current && (
-        <div className={styles.actions}>
-          {actions?.map(({ id, component: Action }) => (
-            <Action key={id} session={session} conversation={conversation} read={read} />
-          ))}
-        </div>
-      )}
       <div
         className={styles.thread}
         ref={scroll}
@@ -304,6 +312,20 @@ function Thread({
           <Composer.InputGroup>
             <Composer.Prompt aria-label={placeholder} placeholder={placeholder} />
             <Composer.Controls className={styles.controls}>
+              {branchable && turns.length > 0 && !current && (
+                <div className={styles.actions}>
+                  {actions?.map(({ id, component: Action }) => (
+                    <Action
+                      key={id}
+                      session={session}
+                      conversation={conversation}
+                      read={read}
+                      discard={discard}
+                      close={close}
+                    />
+                  ))}
+                </div>
+              )}
               {busy ? (
                 <Composer.Stop key="stop" aria-label={t("stop")} onClick={cancel} />
               ) : (
