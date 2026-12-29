@@ -1,8 +1,15 @@
 # Side Chat
 
-Ask side questions in a floating window over the Pi Roam conversation. Pi keeps working meanwhile. Inspired by [@narumitw/pi-btw](https://www.npmjs.com/package/@narumitw/pi-btw).
+Ask side questions in a floating window over a Pi Roam conversation, while Pi keeps working. Nothing you ask there goes into the main conversation.
 
-## Quick start
+![Side Chat window over a conversation, answering what Pi is running and a follow-up question](docs/window.png)
+
+- **Sees running tools:** ask what Pi is doing and how far it got.
+- **Keeps your side chats:** continue or delete them later.
+- **Picks its own model and thinking level:** by default, the chat's model with the least thinking.
+- **Works on phones:** the window fills the screen.
+
+## Install
 
 Requires Pi Roam 1.10 or later. Run the command below, or paste the source in **Plugins → Add plugin**. Choose **Apply** if prompted.
 
@@ -10,16 +17,47 @@ Requires Pi Roam 1.10 or later. Run the command below, or paste the source in **
 pi-roam plugin install git:github.com/kanker2/pi-roam-side-chat
 ```
 
+## Use
+
 1. Open a session with a model selected and permission to send messages.
 2. Select the chat bubble button in the message box, or press **Ctrl+K** (**Cmd+K** on macOS) and search for **Side Chat**.
-3. Type a question in the Side Chat window and press **Enter**. Use **Shift+Enter** for a new line. Follow up in the same window, or use **All side chats** to start a new one or return to an old one.
+3. Type a question and press **Enter** (**Shift+Enter** for a new line). Follow up in the same window.
 
-Side Chat sends your question and a text snapshot to the conversation’s model provider. The snapshot uses up to 40,000 characters of user messages and Pi replies from the latest 100 entries. It excludes finished tool calls (those running when you ask are sent, with their output so far), thinking, attachments and expanded mentions. Follow-ups use the same snapshot and completed side answers, not later main messages. Model usage may incur charges.
+### Saved side chats
 
-By default it uses the model of the chat with the least thinking that model has; the picker under the question changes both until the window closes.
+**All side chats** lists them with their first question and time. Select one to continue it, or **×** to delete it.
 
-Side Chat has no tools and never posts to the main conversation. Answered side chats are saved on the server per conversation, visible only to the person who asked, until deleted. The window lists them with their first question and time; select one to continue it. A reopened side chat gets a new snapshot, which is never stored. An answer in progress is discarded if the window closes. Open Side Chat from that button or the command palette, not with a slash command in the main composer.
+![List of two saved side chats with their time and a delete button](docs/saved.png)
+
+### Model and thinking
+
+The picker under the question changes the model and thinking level until the window closes.
+
+![Model picker open in the Side Chat window](docs/models.png)
+
+### On a phone
+
+<img src="docs/phone.png" alt="Side Chat filling a phone screen" width="300">
+
+The screenshots use example data and a simulated model (`faux-1`).
+
+## What it sends and stores
+
+Side Chat sends your question and a text snapshot to the model provider. The snapshot uses up to 40,000 characters of user messages and Pi replies from the latest 100 entries. It excludes finished tool calls (those running when you ask are sent, with their output so far), thinking, attachments and expanded mentions. Follow-ups use the same snapshot and completed side answers, not later main messages. Model usage may incur charges.
+
+Side Chat has no tools and never posts to the main conversation. Answered side chats are saved on the server per conversation, visible only to the person who asked, until deleted. A reopened side chat gets a new snapshot, which is never stored. An answer in progress is discarded if the window closes. Open Side Chat from its button or the command palette, not with a slash command in the main composer.
 
 ## Origin
 
 Copy of `packages/side-chat/` from https://github.com/narumiruna/pi-roam-plugins (MIT, see `LICENSE`), with local changes.
+
+Inspired by [@narumitw/pi-btw](https://www.npmjs.com/package/@narumitw/pi-btw).
+
+## Development
+
+```sh
+npm ci
+npm run build
+npm test
+npm run check
+```
