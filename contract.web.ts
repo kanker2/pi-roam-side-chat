@@ -8,7 +8,8 @@ import { useState } from "react"
 import { type Mine, MyThreads, SideChat } from "./src/own.ts"
 
 /**
- * `point`: a durable entry id; a new side chat then sees the conversation up to it, inclusive.
+ * `point`: a durable entry id a new side chat is asked about: it sees the conversation as it is, is told the question
+ * is about that entry, and belongs where the conversation is now, not at the entry.
  * `thread`: the id of a saved side chat to open, from `useMyThreads`.
  */
 export type Place = { session: SessionId; conversation: ConversationKey; point?: number; thread?: string }

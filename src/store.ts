@@ -9,7 +9,7 @@ export type Saved = {
   person: string
   at: number
   // The entry it started at (every path through it shows the thread), the one its last question saw,
-  // and the point it was opened at, if it was. Threads saved before `origin` lack it.
+  // and the entry it was asked about, if it was asked from one. Threads saved before `origin` lack it.
   origin?: number
   from?: number
   point?: number

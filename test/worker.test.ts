@@ -117,14 +117,14 @@ test("Side Chat uses the session model, keeps follow-ups per pane and leaves the
       ["Why?", "Tell me more", "And later?"],
     )
     assert.doesNotMatch(JSON.stringify(exported), /Main task/)
-    // At an earlier point it sees the conversation up to there, and branches from there.
+    // Asked about an earlier entry, it is about that entry but belongs where the conversation is now.
     const first = (before.items as { id: number }[]).map((entry) => entry.id).sort((a, b) => a - b)[0]!
     const earlier = withTicks(await ctx.get(SideChat, { ...target, pane: "three", point: first }), "send")
     assert.ok(earlier)
     await earlier.refresh(ctx)
     assert.equal(earlier.about.value, "Main task")
     await earlier.ask({ question: "Before that?", model: null }, ctx)
-    assert.equal((await earlier.read({}, ctx)).at, first)
+    assert.equal((await earlier.read({}, ctx)).at, newest)
     const kept = earlier.threads.value.length
     await earlier.discard(ctx)
     assert.deepEqual(earlier.turns.value, [])

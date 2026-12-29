@@ -124,8 +124,10 @@ export default defineFacet((host, self) => {
       let thread = uuidv7()
       // A new or reopened thread gets a snapshot of the main conversation as it is now.
       let attach = true
-      // The point this thread is about (undefined: the conversation as it is), and the entry it comes from.
-      let point = opened || undefined
+      // The entry the question is about, if it was asked from one, and where its context ends (undefined: the
+      // conversation as it is, unless the thread started off this path). `from` is the entry it saw last.
+      let asked = opened || undefined
+      let limit: number | undefined
       let from: number | undefined
       // Where the open thread is stored, when it was saved in another conversation.
       let home: ConversationId | undefined
@@ -165,7 +167,7 @@ export default defineFacet((host, self) => {
         return (await conversation.entries({ order: "descending", maxEntryId: at as EntryId }, 100, undefined, ctx)).items
       }
       const describe = async (ctx: Context) => {
-        const newest = point === undefined ? undefined : snapshot(await upTo(point, ctx)).newest
+        const newest = asked === undefined ? undefined : snapshot(await upTo(asked, ctx)).newest
         about.set(newest?.replace(/^\w+: /, "").replace(/\s+/g, " ").slice(0, 80) ?? null)
       }
       const list = async (by: string, ctx: Context) => {
@@ -185,7 +187,8 @@ export default defineFacet((host, self) => {
         history = []
         thread = uuidv7()
         attach = true
-        point = opened || undefined
+        asked = opened || undefined
+        limit = undefined
         from = undefined
         home = undefined
         branchable.set(false)
@@ -236,7 +239,8 @@ export default defineFacet((host, self) => {
           home = match.home
           // On this path it goes on with the conversation as it is; elsewhere it stays where it started.
           const origin = originOf(found)
-          point = origin === undefined || (await onPath(origin, ctx)) ? undefined : origin
+          limit = origin === undefined || (await onPath(origin, ctx)) ? undefined : origin
+          asked = found.point
           from = found.from
           branchable.set(from !== undefined)
           await describe(ctx)
@@ -267,21 +271,30 @@ export default defineFacet((host, self) => {
           try {
             const { open, source } = await conversationOf(ctx)
             const items =
-              point === undefined
+              limit === undefined
                 ? (await source.entries({ order: "descending" }, 100, undefined, ctx)).items
-                : await upTo(point, ctx)
+                : await upTo(limit, ctx)
+            // The entry asked about is quoted apart: it may be on another branch, so not in the snapshot.
+            const target =
+              attach && asked !== undefined
+                ? snapshot(await upTo(asked, ctx)).newest?.slice(0, 4_000)
+                : undefined
             const quoted = attach ? snapshot(items) : undefined
             const excerpt = quoted?.text
             // Read at every question, and never kept in the history: it is stale by the next one.
             const now =
-              point === undefined
+              limit === undefined
                 ? running(await open.durable.snapshot(LiveDoc, source.id, ctx), items)
                 : ""
             const user: UserMessage = {
               role: "user",
-              content: excerpt
-                ? `Conversation snapshot (quoted):\n${JSON.stringify(excerpt)}\n\nSide question: ${question}`
-                : question,
+              content: [
+                excerpt && `Conversation snapshot (quoted):\n${JSON.stringify(excerpt)}`,
+                target && `The side question is about this earlier entry (quoted):\n${JSON.stringify(target)}`,
+                excerpt || target ? `Side question: ${question}` : question,
+              ]
+                .filter(Boolean)
+                .join("\n\n"),
               timestamp: Date.now(),
             }
             const request: Request = {
@@ -320,7 +333,7 @@ export default defineFacet((host, self) => {
             // Kept in memory with its snapshot, for the follow-ups; saved without it.
             history.push(user, response.reply)
             attach = false
-            if (quoted) from = point ?? quoted.at
+            if (quoted) from = limit ?? quoted.at
             const turn = { id, question, answer: response.answer, at: user.timestamp, reply: response.reply as unknown as Saved["turns"][number]["reply"] }
             await source.commit(async (tx) => {
               const doc = await tx.doc(Threads, home ?? source.id)
@@ -331,7 +344,7 @@ export default defineFacet((host, self) => {
               saving.turns.push(turn)
               if (from === undefined) delete saving.from
               else saving.from = from
-              if (point !== undefined) saving.point = point
+              if (asked !== undefined) saving.point = asked
               if (!found) doc.threads.push(saving)
             }, ctx)
             changed()
