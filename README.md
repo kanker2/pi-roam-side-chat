@@ -47,7 +47,7 @@ The screenshots use example data and a simulated model (`faux-1`).
 
 ## For other plugins
 
-`pi-roam-side-chat/contract.web` lets a plugin open the window at a point of the conversation (`Showing`), add actions to the question box of a thread (`ThreadActions`, which can read it, discard it and close the window) and ask if the person may send (`useCanAsk`). Side Chat does not need any other plugin.
+`pi-roam-side-chat/contract.web` lets a plugin open the window at a point of the conversation (`Showing`), add actions to the top of a thread (`ThreadActions`, which can read it, discard it and close the window) and ask if the person may send (`useCanAsk`). Side Chat does not need any other plugin.
 
 ## What it sends and stores
 

@@ -26,7 +26,7 @@ export type ThreadActionProps = {
   /** Closes the Side Chat window. Works after `discard`. */
   close: () => void
 }
-/** Drawn in the question box, over an open thread that has answers and none in progress. */
+/** Drawn at the top right of the window, over an open thread that has answers and none in progress. */
 export type ThreadAction = { id: string; component: ComponentType<ThreadActionProps> }
 export const ThreadActions = base("session.side-chat").registry<
   readonly ThreadAction[],

@@ -55,8 +55,11 @@
   );
 }
 
-.back {
-  align-self: flex-start;
+.top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--semantic-dimension-space-gap-medium);
 }
 
 .list {

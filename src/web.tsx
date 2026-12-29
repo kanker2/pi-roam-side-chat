@@ -240,13 +240,26 @@ function Thread({
   return (
     <div className={styles.pane}>
       {turns.length > 0 && !current && (
-        <Button
-          className={styles.back}
-          hierarchy="tertiary"
-          onClick={() => act((ctx) => send.back(ctx))}
-        >
-          <ArrowBackIcon /> {t("back")}
-        </Button>
+        <div className={styles.top}>
+          <Button hierarchy="tertiary" onClick={() => act((ctx) => send.back(ctx))}>
+            <ArrowBackIcon /> {t("back")}
+          </Button>
+          {/* Away from the question box, where they were easy to press by mistake. */}
+          {branchable && (
+            <div className={styles.actions}>
+              {actions?.map(({ id, component: Action }) => (
+                <Action
+                  key={id}
+                  session={session}
+                  conversation={conversation}
+                  read={read}
+                  discard={discard}
+                  close={close}
+                />
+              ))}
+            </div>
+          )}
+        </div>
       )}
       {about && (
         <Text className={styles.about}>
@@ -312,20 +325,6 @@ function Thread({
           <Composer.InputGroup>
             <Composer.Prompt aria-label={placeholder} placeholder={placeholder} />
             <Composer.Controls className={styles.controls}>
-              {branchable && turns.length > 0 && !current && (
-                <div className={styles.actions}>
-                  {actions?.map(({ id, component: Action }) => (
-                    <Action
-                      key={id}
-                      session={session}
-                      conversation={conversation}
-                      read={read}
-                      discard={discard}
-                      close={close}
-                    />
-                  ))}
-                </div>
-              )}
               {busy ? (
                 <Composer.Stop key="stop" aria-label={t("stop")} onClick={cancel} />
               ) : (
