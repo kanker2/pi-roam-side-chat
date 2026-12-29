@@ -47,13 +47,13 @@ The screenshots use example data and a simulated model (`faux-1`).
 
 ## For other plugins
 
-`pi-roam-side-chat/contract.web` lets a plugin open the window at a point of the conversation (`Showing`), add actions to the top of a thread (`ThreadActions`, which can read it, discard it and close the window) and ask if the person may send (`useCanAsk`). Side Chat does not need any other plugin.
+`pi-roam-side-chat/contract.web` lets a plugin open the window at a point of the conversation (`Showing`), or at a saved thread, add actions to the top of a thread (`ThreadActions`, which can read it, discard it and close the window), ask if the person may send (`useCanAsk`) and list the person's saved threads of the session with the entry each started at (`useMyThreads`). Side Chat does not need any other plugin.
 
 ## What it sends and stores
 
 Side Chat sends your question and a text snapshot to the model provider. The snapshot uses up to 40,000 characters of user messages and Pi replies from the latest 100 entries. It excludes finished tool calls (those running when you ask are sent, with their output so far), thinking, attachments and expanded mentions. Follow-ups use the same snapshot and completed side answers, not later main messages. Model usage may incur charges.
 
-Side Chat has no tools and never posts to the main conversation. Answered side chats are saved on the server per conversation, visible only to the person who asked, until deleted. A reopened side chat gets a new snapshot, which is never stored. An answer in progress is discarded if the window closes. Open Side Chat from its button or the command palette, not with a slash command in the main composer.
+Side Chat has no tools and never posts to the main conversation. Answered side chats are saved on the server, visible only to the person who asked, until deleted. A side chat follows the conversation forward: it is listed in every branch that goes through the point it started at, and there it goes on with the conversation as it is. A reopened side chat gets a new snapshot, which is never stored. An answer in progress is discarded if the window closes. Open Side Chat from its button or the command palette, not with a slash command in the main composer.
 
 ## Origin
 

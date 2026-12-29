@@ -1,7 +1,9 @@
-import { type Context, defineFacet, forbidden, invalid, until, uuidv7, type PiRoamPrincipal } from "@earendil-works/pi-roam/v1"
+import { BACKGROUND_CONTEXT, type Context, defineFacet, forbidden, invalid, until, uuidv7, type PiRoamPrincipal } from "@earendil-works/pi-roam/v1"
 import { conversationId } from "@earendil-works/pi-roam/v1/harness"
 import {
   admitBySessionAccess,
+  type ConversationId,
+  type Harness,
   defineExtension,
   defineTask,
   LiveDoc,
@@ -15,7 +17,7 @@ import { snapshot } from "./context.ts"
 import { running } from "./live.ts"
 import { messages } from "./messages.ts"
 import { answer, type Request } from "./model.ts"
-import { SideChat, type Summary, type Turn } from "./own.ts"
+import { type Mine, MyThreads, SideChat, type Summary, type Turn } from "./own.ts"
 import { type Saved, Threads } from "./store.ts"
 
 export default defineFacet((host, self) => {
@@ -49,6 +51,68 @@ export default defineFacet((host, self) => {
     defineExtension({ name: sideChatPlugin.id("tasks"), tasks: [Answer] }),
   ])
 
+  // Every write of saved threads goes through this facet: the live lists reload after each one.
+  const listeners = new Set<() => void>()
+  const changed = () => listeners.forEach((listener) => listener())
+
+  // A person's threads in every conversation of the session, each with the conversation that stores it.
+  const stored = async (durable: Harness, by: string, ctx: Context) => {
+    const homes = await durable.commit(async (tx) => {
+      const found: ConversationId[] = []
+      let cursor: Parameters<typeof tx.scanConversations>[2]
+      do {
+        const page = await tx.scanConversations({}, 128, cursor)
+        found.push(...page.items.map((item) => item.id))
+        cursor = page.next
+      } while (cursor)
+      return found
+    }, ctx)
+    const all: { home: ConversationId; item: Saved }[] = []
+    for (const home of homes) {
+      const doc = await durable.snapshot(Threads, home, ctx)
+      for (const item of doc?.threads ?? []) if (item.person === by) all.push({ home, item })
+    }
+    return all
+  }
+  const originOf = (item: Saved) => item.origin ?? item.point ?? item.from
+  const question = (item: Saved) => item.turns[0]!.question.slice(0, 120)
+
+  host.serve(
+    MyThreads,
+    (_params, principal, _admitted, object) => {
+      const harness = object.registry(SessionHarness)
+      const threads = object.writable<Mine[]>([])
+      const load = async (ctx: Context) => {
+        if (principal.kind !== "person") return
+        const open = await until(harness, (value) => value !== undefined, ctx)
+        if (!open || open.closing) return
+        await open.ready(ctx)
+        threads.set(
+          (await stored(open.durable, principal.person, ctx)).flatMap(({ item }) => {
+            const entry = originOf(item)
+            return entry === undefined
+              ? []
+              : [{ id: item.id, question: question(item), entry, at: item.turns[0]!.at }]
+          }),
+        )
+      }
+      let queue = Promise.resolve()
+      object.open(
+        async (ctx) => {
+          const reload = () => {
+            queue = queue.then(() => load(BACKGROUND_CONTEXT)).catch(() => {})
+          }
+          listeners.add(reload)
+          await load(ctx)
+          return reload
+        },
+        (reload) => void listeners.delete(reload),
+      )
+      return { threads: () => object.derive([threads], ([value]) => value) }
+    },
+    { admit: admitBySessionAccess(MyThreads), untraced: true },
+  )
+
   host.serve(
     SideChat,
     ({ conversation, point: opened }, _principal, _admitted, object) => {
@@ -63,6 +127,8 @@ export default defineFacet((host, self) => {
       // The point this thread is about (undefined: the conversation as it is), and the entry it comes from.
       let point = opened || undefined
       let from: number | undefined
+      // Where the open thread is stored, when it was saved in another conversation.
+      let home: ConversationId | undefined
       const about = object.writable<string | null>(null)
       const branchable = object.writable(false)
 
@@ -78,10 +144,13 @@ export default defineFacet((host, self) => {
         if (!source) throw invalid("args", "No such conversation")
         return { open, source }
       }
-      const saved = async (by: string, ctx: Context) => {
-        const { open, source } = await conversationOf(ctx)
-        const doc = await open.durable.snapshot(Threads, source.id, ctx)
-        return (doc?.threads ?? []).filter((item) => item.person === by)
+      const saved = async (by: string, ctx: Context) =>
+        stored((await conversationOf(ctx)).open.durable, by, ctx)
+      // Whether this conversation's path, forks included, goes through `entry`.
+      const onPath = async (entry: number, ctx: Context) => {
+        const { source } = await conversationOf(ctx)
+        const id = entry as EntryId
+        return (await source.entries({ minEntryId: id, maxEntryId: id }, 1, undefined, ctx)).items.length > 0
       }
       // The entries a side chat at `point` may read: those of the conversation that owns it.
       const upTo = async (at: number, ctx: Context) => {
@@ -100,11 +169,14 @@ export default defineFacet((host, self) => {
         about.set(newest?.replace(/^\w+: /, "").replace(/\s+/g, " ").slice(0, 80) ?? null)
       }
       const list = async (by: string, ctx: Context) => {
-        threads.set(
-          (await saved(by, ctx))
-            .map(({ id, at, turns }) => ({ id, at, question: turns[0]!.question.slice(0, 120) }))
-            .sort((a, b) => b.at - a.at),
-        )
+        const { source } = await conversationOf(ctx)
+        const here: Summary[] = []
+        for (const { home, item } of await saved(by, ctx)) {
+          const origin = originOf(item)
+          if (origin === undefined ? home === source.id : await onPath(origin, ctx))
+            here.push({ id: item.id, at: item.at, question: question(item) })
+        }
+        threads.set(here.sort((a, b) => b.at - a.at))
       }
       const idle = () => {
         if (current.value) throw invalid("args", "Side Chat is answering")
@@ -115,6 +187,7 @@ export default defineFacet((host, self) => {
         attach = true
         point = opened || undefined
         from = undefined
+        home = undefined
         branchable.set(false)
         turns.set([])
       }
@@ -122,11 +195,15 @@ export default defineFacet((host, self) => {
       const remove = async (id: string, by: string, ctx: Context) => {
         idle()
         const { source } = await conversationOf(ctx)
-        await source.commit(async (tx) => {
-          const doc = await tx.doc(Threads, source.id)
-          const index = doc.threads.findIndex((item) => item.id === id && item.person === by)
-          if (index >= 0) doc.threads.splice(index, 1)
-        }, ctx)
+        const found = (await saved(by, ctx)).find(({ item }) => item.id === id)
+        if (found) {
+          await source.commit(async (tx) => {
+            const doc = await tx.doc(Threads, found.home)
+            const index = doc.threads.findIndex((item) => item.id === id && item.person === by)
+            if (index >= 0) doc.threads.splice(index, 1)
+          }, ctx)
+          changed()
+        }
         if (id === thread) start()
         await describe(ctx)
         await list(by, ctx)
@@ -141,7 +218,7 @@ export default defineFacet((host, self) => {
         branchable: () => object.derive([branchable], ([value]) => value),
         read: async (_args, ctx) => {
           const by = person(ctx.principal)
-          const found = (await saved(by, ctx)).find((item) => item.id === thread)
+          const found = (await saved(by, ctx)).find(({ item }) => item.id === thread)?.item
           if (found?.from === undefined) throw invalid("args", "No answered Side Chat")
           return { at: found.from, turns: found.turns.map(({ question, reply }) => ({ question, reply })) }
         },
@@ -152,10 +229,14 @@ export default defineFacet((host, self) => {
         },
         show: async (id, ctx) => {
           idle()
-          const found = (await saved(person(ctx.principal), ctx)).find((item) => item.id === id)
-          if (!found) throw invalid("args", "No such Side Chat")
+          const match = (await saved(person(ctx.principal), ctx)).find(({ item }) => item.id === id)
+          if (!match) throw invalid("args", "No such Side Chat")
+          const found = match.item
           thread = found.id
-          point = found.point
+          home = match.home
+          // On this path it goes on with the conversation as it is; elsewhere it stays where it started.
+          const origin = originOf(found)
+          point = origin === undefined || (await onPath(origin, ctx)) ? undefined : origin
           from = found.from
           branchable.set(from !== undefined)
           await describe(ctx)
@@ -242,15 +323,18 @@ export default defineFacet((host, self) => {
             if (quoted) from = point ?? quoted.at
             const turn = { id, question, answer: response.answer, at: user.timestamp, reply: response.reply as unknown as Saved["turns"][number]["reply"] }
             await source.commit(async (tx) => {
-              const doc = await tx.doc(Threads, source.id)
+              const doc = await tx.doc(Threads, home ?? source.id)
               const found = doc.threads.find((item) => item.id === thread && item.person === by)
               const saving: Saved = found ?? { id: thread, person: by, at: turn.at, turns: [] }
+              const origin = originOf(saving) ?? from
+              if (origin !== undefined) saving.origin = origin
               saving.turns.push(turn)
               if (from === undefined) delete saving.from
               else saving.from = from
               if (point !== undefined) saving.point = point
               if (!found) doc.threads.push(saving)
             }, ctx)
+            changed()
             branchable.set(from !== undefined)
             turns.set([...turns.value, { id, question, answer: response.answer }])
             return null

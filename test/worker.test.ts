@@ -22,7 +22,7 @@ import {
   within,
 } from "@earendil-works/pi-roam/v1/testing"
 import type { ConversationView } from "@earendil-works/pi-roam/v1/web"
-import { SideChat } from "../src/own.ts"
+import { MyThreads, SideChat } from "../src/own.ts"
 
 test("Side Chat uses the session model, keeps follow-ups per pane and leaves the transcript untouched", {
   timeout: 60000,
@@ -132,10 +132,25 @@ test("Side Chat uses the session model, keeps follow-ups per pane and leaves the
     await earlier.refresh(ctx)
     assert.equal(earlier.threads.value.length, kept)
     assert.deepEqual(await feed.entries({ limit: 100 }, ctx), before)
+    // The whole session's list, live, with the entry each thread started at; nobody else's.
+    const mine = withTicks(await ctx.get(MyThreads, { session }), "send")
+    assert.ok(mine)
+    assert.deepEqual(
+      mine.threads.value.map(({ id, entry }) => [id, entry]),
+      [[thread!.id, newest]],
+    )
+    const other = await person(server, { name: "Writer", in: [session], role: "editor" }, context)
+    const theirs = await server.client(other, context)
+    await theirs.root(async (inner) => {
+      const list = withTicks(await inner.get(MyThreads, { session }), "send")
+      assert.ok(list)
+      assert.deepEqual(list.threads.value, [])
+    }, context)
     await fresh.back(ctx)
     assert.deepEqual(fresh.turns.value, [])
     assert.equal(fresh.threads.value.length, 1)
     await fresh.remove(thread!.id, ctx)
     assert.equal(fresh.threads.value.length, 0)
+    await until(mine.threads, (list) => list.length === 0, within("list reload", ctx))
   }, context)
 })

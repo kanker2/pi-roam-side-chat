@@ -1,13 +1,17 @@
-// What other plugins may use of Side Chat (page only): open its window at a point, add actions to a thread.
+// What other plugins may use of Side Chat (page only): open its window at a point or a saved
+// thread, list the saved threads, add actions to a thread.
 import { type Context, plugin as base, type SessionId, uuidv7 } from "@earendil-works/pi-roam/v1"
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness"
 import { plugin, useHeld } from "@earendil-works/pi-roam/v1/web"
 import type { ComponentType } from "react"
 import { useState } from "react"
-import { SideChat } from "./src/own.ts"
+import { type Mine, MyThreads, SideChat } from "./src/own.ts"
 
-/** `point`: a durable entry id; the side chat then sees the conversation up to it, inclusive. */
-export type Place = { session: SessionId; conversation: ConversationKey; point?: number }
+/**
+ * `point`: a durable entry id; a new side chat then sees the conversation up to it, inclusive.
+ * `thread`: the id of a saved side chat to open, from `useMyThreads`.
+ */
+export type Place = { session: SessionId; conversation: ConversationKey; point?: number; thread?: string }
 
 /** Setting it opens the window. */
 export const Showing = plugin("session.side-chat").pageSlot<Place | undefined>("showing", {
@@ -39,3 +43,16 @@ export function useCanAsk({ session, conversation }: Place): boolean {
   const hold = useHeld(SideChat, { session, conversation, pane, point: 0 }, [])
   return hold.kind === "ready" && !!hold.held.can.send
 }
+
+/**
+ * A saved side chat of the person looking: `entry` is the durable entry it started at (it belongs to every path
+ * through it), `at` when it was first asked. Nobody else's are ever listed.
+ */
+export type MyThread = Mine
+
+/** The person's saved side chats in every branch of the session, live; empty while loading. */
+export function useMyThreads(session: SessionId): readonly MyThread[] {
+  const hold = useHeld(MyThreads, { session }, ["threads"])
+  return hold.kind === "ready" && hold.held.can.send ? hold.held.data.threads : none
+}
+const none: readonly MyThread[] = []

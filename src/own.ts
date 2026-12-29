@@ -24,6 +24,21 @@ export type Turn = Static<typeof Turn>
 const Summary = obj({ id: str(), question: str(), at: num() })
 export type Summary = Static<typeof Summary>
 
+// A saved thread of the whole session: its first question, the entry it started at and when.
+const Mine = obj({ id: str(), question: str(), entry: int(), at: num() })
+export type Mine = Static<typeof Mine>
+
+/** The caller's saved threads in every branch of a session, for `contract.web`. */
+export const MyThreads = sideChatPlugin.remote("mine", {
+  version: 1,
+  params: { session: SessionId },
+  hostAddress: ({ session }) => Session({ session }),
+  admission: obj({}),
+  state: { threads: arr(Mine) },
+  methods: {},
+  ticks: { send: { gives: ["threads"] } },
+})
+
 export const SideChat = sideChatPlugin.remote("thread", {
   version: 5,
   params: { session: SessionId, conversation: ConversationKey, pane: str({ min: 1, max: 64 }), point: int({ min: 0 }) },

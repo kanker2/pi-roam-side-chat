@@ -99,7 +99,7 @@ function SideChatSheet() {
   return (
     <SheetFrame title={t("title")} onClose={close}>
       <SideChatPane
-        key={`${place.session}/${place.conversation}/${place.point}`}
+        key={`${place.session}/${place.conversation}/${place.point}/${place.thread}`}
         {...place}
         close={close}
       />
@@ -114,6 +114,7 @@ export function SideChatPane({
   session,
   conversation,
   point,
+  thread,
   close = () => {},
 }: Place & { close?: () => void }) {
   const [pane] = useState(() => uuidv7())
@@ -137,6 +138,7 @@ export function SideChatPane({
           key={`${session}/${conversation}`}
           session={session}
           conversation={conversation}
+          open={thread}
           send={send}
           close={close}
           {...hold.held.data}
@@ -151,6 +153,7 @@ export function SideChatPane({
 function Thread({
   session,
   conversation,
+  open,
   send,
   close,
   turns,
@@ -161,6 +164,8 @@ function Thread({
 }: {
   session: SessionId
   conversation: ConversationKey
+  // A saved thread to show at once.
+  open?: string
   send: Access<typeof SideChat, "send">
   close: () => void
   turns: Turn[]
@@ -197,8 +202,13 @@ function Thread({
   useEffect(() => {
     editor.current?.focus()
     void overlap((ctx) => send.refresh(ctx))
+    if (open) {
+      void overlap((ctx) => send.show(open, ctx)).then((result) => {
+        if (result.kind === "failed") setError(result.error)
+      })
+    }
     return () => stop.current?.()
-  }, [send, overlap])
+  }, [send, overlap, open])
 
   // Opening, leaving and deleting a saved thread.
   const act = async (action: Parameters<typeof overlap>[0]) => {

@@ -8,14 +8,16 @@ export type Saved = {
   id: string
   person: string
   at: number
-  // The entry the thread is about, and the point it was opened at, if it was.
+  // The entry it started at (every path through it shows the thread), the one its last question saw,
+  // and the point it was opened at, if it was. Threads saved before `origin` lack it.
+  origin?: number
   from?: number
   point?: number
   // The question and the reply only: the snapshot of the main conversation is never stored.
   turns: { id: string; question: string; answer: string; at: number; reply: Reply }[]
 }
 
-// Saved side threads of a conversation; each person sees only their own.
+// Saved side threads, in the conversation each one started in; each person sees only their own.
 export const Threads = defineDoc<{ threads: Saved[] }>({
   kind: sideChatPlugin.id("threads"),
   version: 1,
