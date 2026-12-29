@@ -57,7 +57,7 @@
 
 .top {
   display: flex;
-  align-items: baseline;
+  align-items: flex-start;
   justify-content: space-between;
   gap: var(--semantic-dimension-space-gap-medium);
 }

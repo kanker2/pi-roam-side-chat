@@ -251,7 +251,7 @@ function Thread({
     <div className={styles.pane}>
       {turns.length > 0 && !current && (
         <div className={styles.top}>
-          <Button hierarchy="tertiary" onClick={() => act((ctx) => send.back(ctx))}>
+          <Button hierarchy="tertiary" density="compact" onClick={() => act((ctx) => send.back(ctx))}>
             <ArrowBackIcon /> {t("back")}
           </Button>
           {/* Away from the question box, where they were easy to press by mistake. */}
