@@ -9,6 +9,8 @@ Ask side questions in a floating window over a Pi Roam conversation, while Pi ke
 - **Picks its own model and thinking level:** by default, the chat's model with the least thinking.
 - **Works on phones:** the window fills the screen.
 
+**Works with Session tree:** with [Session tree](https://github.com/kanker2/pi-roam-session-navigation) installed, add [Tree side chat](https://github.com/kanker2/pi-roam-tree-side-chat) to open a side chat from any entry of the tree, and to turn a side chat into a branch.
+
 ## Install
 
 Requires Pi Roam 1.10 or later. Run the command below, or paste the source in **Plugins → Add plugin**. Choose **Apply** if prompted.
