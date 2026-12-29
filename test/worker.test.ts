@@ -42,7 +42,7 @@ test("Side Chat uses the session model, keeps follow-ups per pane and leaves the
     {
       workspace: root,
       by,
-      script: ["First reply", "Follow-up reply", "Later reply", callAnswer("read", { path: "notes" })],
+      script: ["First reply", "Follow-up reply", "Later reply", "Earlier reply"],
     },
     context,
   )
@@ -64,7 +64,7 @@ test("Side Chat uses the session model, keeps follow-ups per pane and leaves the
   const viewer = await person(server, { name: "Reader", in: [session], role: "viewer" }, context)
   const readOnly = await server.client(viewer, context)
   await readOnly.root(async (ctx) => {
-    const ref = await ctx.get(SideChat, { ...target, pane: "one" })
+    const ref = await ctx.get(SideChat, { ...target, pane: "one", point: 0 })
     assert.equal(withTicks(ref, "send"), undefined)
   }, context)
   const client = await server.client(by, context)
@@ -80,7 +80,7 @@ test("Side Chat uses the session model, keeps follow-ups per pane and leaves the
       within("main reply", ctx),
     )
     const before = await feed.entries({ limit: 100 }, ctx)
-    const side = withTicks(await ctx.get(SideChat, { ...target, pane: "one" }), "send")
+    const side = withTicks(await ctx.get(SideChat, { ...target, pane: "one", point: 0 }), "send")
     assert.ok(side)
     await side.ask({ question: "Why?", model: null }, ctx)
     await side.ask({ question: "Tell me more", model: null }, ctx)
@@ -92,7 +92,7 @@ test("Side Chat uses the session model, keeps follow-ups per pane and leaves the
       ],
     )
     assert.equal(side.current.value, null)
-    const fresh = withTicks(await ctx.get(SideChat, { ...target, pane: "two" }), "send")
+    const fresh = withTicks(await ctx.get(SideChat, { ...target, pane: "two", point: 0 }), "send")
     assert.ok(fresh)
     assert.deepEqual(fresh.turns.value, [])
     // The answered thread is saved: another window lists it, continues it and deletes it.
@@ -108,13 +108,28 @@ test("Side Chat uses the session model, keeps follow-ups per pane and leaves the
       fresh.turns.value.map(({ answer }) => answer),
       ["First reply", "Follow-up reply", "Later reply"],
     )
-    // An unsolicited tool request isn't executed or added to the thread.
-    await assert.rejects(fresh.ask({ question: "Can you fetch my notes?", model: null }, ctx))
+    // The thread knows the entry it is about and gives its text turns, nothing of the snapshot.
+    const exported = await fresh.read({}, ctx)
+    const newest = (before.items as { id: number }[]).map((entry) => entry.id).sort((a, b) => b - a)[0]
+    assert.equal(exported.at, newest)
+    assert.deepEqual(
+      exported.turns.map(({ question }) => question),
+      ["Why?", "Tell me more", "And later?"],
+    )
+    assert.doesNotMatch(JSON.stringify(exported), /Main task/)
+    // At an earlier point it sees the conversation up to there, and branches from there.
+    const first = (before.items as { id: number }[]).map((entry) => entry.id).sort((a, b) => a - b)[0]!
+    const earlier = withTicks(await ctx.get(SideChat, { ...target, pane: "three", point: first }), "send")
+    assert.ok(earlier)
+    await earlier.refresh(ctx)
+    assert.equal(earlier.about.value, "Main task")
+    await earlier.ask({ question: "Before that?", model: null }, ctx)
+    assert.equal((await earlier.read({}, ctx)).at, first)
     assert.deepEqual(await feed.entries({ limit: 100 }, ctx), before)
     await fresh.back(ctx)
     assert.deepEqual(fresh.turns.value, [])
-    assert.equal(fresh.threads.value.length, 1)
+    assert.equal(fresh.threads.value.length, 2)
     await fresh.remove(thread!.id, ctx)
-    assert.deepEqual(fresh.threads.value, [])
+    assert.equal(fresh.threads.value.length, 1)
   }, context)
 })

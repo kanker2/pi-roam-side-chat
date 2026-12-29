@@ -8,6 +8,9 @@ export type Saved = {
   id: string
   person: string
   at: number
+  // The entry the thread is about, and the point it was opened at, if it was.
+  from?: number
+  point?: number
   // The question and the reply only: the snapshot of the main conversation is never stored.
   turns: { id: string; question: string; answer: string; at: number; reply: Reply }[]
 }

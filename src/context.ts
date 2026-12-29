@@ -3,9 +3,11 @@ import type { EntryRecord } from "@earendil-works/pi-roam/v1/worker"
 
 // Durable returns newest first. Keep only what people typed and Pi answered, never
 // sender blocks, expanded mentions, chat digests, tool traffic or hidden reasoning.
-export function snapshot(entries: readonly EntryRecord[]): string {
+export function snapshot(entries: readonly EntryRecord[]) {
   const lines: string[] = []
   let remaining = 40_000
+  // The newest entry actually quoted.
+  let at: number | undefined
   for (const entry of entries) {
     if (entry.kind === "pi.reset" || remaining <= 0) break
     const message = entry.model?.[0]
@@ -30,7 +32,9 @@ export function snapshot(entries: readonly EntryRecord[]): string {
     if (!text.trim()) continue
     const line = `${message.role}: ${text}`.slice(-remaining)
     lines.push(line)
+    at ??= entry.id
     remaining -= line.length + 2
   }
-  return lines.reverse().join("\n\n")
+  const newest = lines[0]
+  return { text: lines.reverse().join("\n\n"), at, newest }
 }

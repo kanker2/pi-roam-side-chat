@@ -52,13 +52,13 @@ test("the snapshot keeps only recent public text, in chronological order", () =>
       user("Hello"),
       { ...entry, kind: "pi.reset" },
       user("Previous context"),
-    ]),
+    ]).text,
     "user: Hello\n\nuser: What about @notes?\n\nassistant: Hi!",
   )
 })
 
 test("the most recent 40,000 characters win", () => {
-  const excerpt = snapshot([user("recent"), user("x".repeat(50_000))])
+  const excerpt = snapshot([user("recent"), user("x".repeat(50_000))]).text
   assert.equal(excerpt.length, 40_000)
   assert.ok(excerpt.endsWith("\n\nuser: recent"))
 })

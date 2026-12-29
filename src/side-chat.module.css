@@ -106,3 +106,13 @@
     block-size: 100%;
   }
 }
+
+.about {
+  color: var(--semantic-color-text-secondary);
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}

@@ -41,6 +41,10 @@ The picker under the question changes the model and thinking level until the win
 
 The screenshots use example data and a simulated model (`faux-1`).
 
+## For other plugins
+
+`pi-roam-side-chat/contract.web` lets a plugin open the window at a point of the conversation (`Showing`), add actions to a thread (`ThreadActions`) and ask if the person may send (`useCanAsk`). Side Chat does not need any other plugin.
+
 ## What it sends and stores
 
 Side Chat sends your question and a text snapshot to the model provider. The snapshot uses up to 40,000 characters of user messages and Pi replies from the latest 100 entries. It excludes finished tool calls (those running when you ask are sent, with their output so far), thinking, attachments and expanded mentions. Follow-ups use the same snapshot and completed side answers, not later main messages. Model usage may incur charges.

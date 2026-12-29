@@ -1,5 +1,8 @@
 import {
   arr,
+  bool,
+  int,
+  unknown,
   method,
   nul,
   num,
@@ -22,11 +25,16 @@ const Summary = obj({ id: str(), question: str(), at: num() })
 export type Summary = Static<typeof Summary>
 
 export const SideChat = sideChatPlugin.remote("thread", {
-  version: 3,
-  params: { session: SessionId, conversation: ConversationKey, pane: str({ min: 1, max: 64 }) },
+  version: 4,
+  params: { session: SessionId, conversation: ConversationKey, pane: str({ min: 1, max: 64 }), point: int({ min: 0 }) },
   hostAddress: ({ session }) => Session({ session }),
   admission: obj({}),
-  state: { turns: arr(Turn), current: union([Turn, nul()]), threads: arr(Summary) },
+  state: { turns: arr(Turn), current: union([Turn, nul()]), threads: arr(Summary),
+    // The text the open thread is about, when it is about an earlier point.
+    about: union([str(), nul()]),
+    // The open thread knows which entry it is about, so `read` answers.
+    branchable: bool(),
+  },
   methods: {
     // `model: null`: the chat's model, with the least thinking it has.
     ask: method(
@@ -37,6 +45,10 @@ export const SideChat = sideChatPlugin.remote("thread", {
     show: method(str()),
     back: method(),
     remove: method(str()),
+    read: method(
+      obj({}),
+      obj({ at: int(), turns: arr(obj({ question: str(), reply: unknown() })) }),
+    ),
   },
-  ticks: { send: { gives: ["turns", "current", "threads", "ask", "refresh", "show", "back", "remove"] } },
+  ticks: { send: { gives: ["turns", "current", "threads", "about", "branchable", "read", "ask", "refresh", "show", "back", "remove"] } },
 })

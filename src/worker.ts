@@ -9,6 +9,7 @@ import {
   type UserMessage,
 } from "@earendil-works/pi-roam/v1/worker"
 import { HarnessPlugins, SessionHarness } from "@earendil-works/pi-roam/v1/worker/harness"
+import type { EntryId } from "@earendil-works/pi-roam/v1/worker"
 import { sideChatPlugin } from "../plugin.ts"
 import { snapshot } from "./context.ts"
 import { running } from "./live.ts"
@@ -50,7 +51,7 @@ export default defineFacet((host, self) => {
 
   host.serve(
     SideChat,
-    ({ conversation }, _principal, _admitted, object) => {
+    ({ conversation, point: opened }, _principal, _admitted, object) => {
       const harness = object.registry(SessionHarness)
       const turns = object.writable<Turn[]>([])
       const current = object.writable<Turn | null>(null)
@@ -59,6 +60,11 @@ export default defineFacet((host, self) => {
       let thread = uuidv7()
       // A new or reopened thread gets a snapshot of the main conversation as it is now.
       let attach = true
+      // The point this thread is about (undefined: the conversation as it is), and the entry it comes from.
+      let point = opened || undefined
+      let from: number | undefined
+      const about = object.writable<string | null>(null)
+      const branchable = object.writable(false)
 
       const person = (principal: PiRoamPrincipal | undefined) => {
         if (principal?.kind !== "person") throw forbidden("Side Chat requires a person")
@@ -77,6 +83,22 @@ export default defineFacet((host, self) => {
         const doc = await open.durable.snapshot(Threads, source.id, ctx)
         return (doc?.threads ?? []).filter((item) => item.person === by)
       }
+      // The entries a side chat at `point` may read: those of the conversation that owns it.
+      const upTo = async (at: number, ctx: Context) => {
+        const { open, source } = await conversationOf(ctx)
+        const owner = await source.commit(async (tx) => {
+          const entry = await tx.entry(at as EntryId)
+          const found = entry && (await tx.conversation(entry.conversationId))
+          return found && (!found.owner || found.id === source.id) ? found.id : undefined
+        }, ctx)
+        const conversation = owner && (await open.durable.conversation(owner, ctx))
+        if (!conversation) throw invalid("args", "No such point")
+        return (await conversation.entries({ order: "descending", maxEntryId: at as EntryId }, 100, undefined, ctx)).items
+      }
+      const describe = async (ctx: Context) => {
+        const newest = point === undefined ? undefined : snapshot(await upTo(point, ctx)).newest
+        about.set(newest?.replace(/^\w+: /, "").replace(/\s+/g, " ").slice(0, 80) ?? null)
+      }
       const list = async (by: string, ctx: Context) => {
         threads.set(
           (await saved(by, ctx))
@@ -91,6 +113,9 @@ export default defineFacet((host, self) => {
         history = []
         thread = uuidv7()
         attach = true
+        point = opened || undefined
+        from = undefined
+        branchable.set(false)
         turns.set([])
       }
 
@@ -98,7 +123,16 @@ export default defineFacet((host, self) => {
         turns: () => object.derive([turns], ([value]) => value),
         current: () => object.derive([current], ([value]) => value),
         threads: () => object.derive([threads], ([value]) => value),
+        about: () => object.derive([about], ([value]) => value),
+        branchable: () => object.derive([branchable], ([value]) => value),
+        read: async (_args, ctx) => {
+          const by = person(ctx.principal)
+          const found = (await saved(by, ctx)).find((item) => item.id === thread)
+          if (found?.from === undefined) throw invalid("args", "No answered Side Chat")
+          return { at: found.from, turns: found.turns.map(({ question, reply }) => ({ question, reply })) }
+        },
         refresh: async (ctx) => {
+          await describe(ctx)
           await list(person(ctx.principal), ctx)
           return null
         },
@@ -107,6 +141,10 @@ export default defineFacet((host, self) => {
           const found = (await saved(person(ctx.principal), ctx)).find((item) => item.id === id)
           if (!found) throw invalid("args", "No such Side Chat")
           thread = found.id
+          point = found.point
+          from = found.from
+          branchable.set(from !== undefined)
+          await describe(ctx)
           attach = true
           history = found.turns.flatMap((turn): Message[] => [
             { role: "user", content: turn.question, timestamp: turn.at },
@@ -118,6 +156,7 @@ export default defineFacet((host, self) => {
         back: async (ctx) => {
           idle()
           start()
+          await describe(ctx)
           await list(person(ctx.principal), ctx)
           return null
         },
@@ -143,10 +182,17 @@ export default defineFacet((host, self) => {
           current.set({ id, question, answer: "" })
           try {
             const { open, source } = await conversationOf(ctx)
-            const { items } = await source.entries({ order: "descending" }, 100, undefined, ctx)
-            const excerpt = attach ? snapshot(items) : ""
+            const items =
+              point === undefined
+                ? (await source.entries({ order: "descending" }, 100, undefined, ctx)).items
+                : await upTo(point, ctx)
+            const quoted = attach ? snapshot(items) : undefined
+            const excerpt = quoted?.text
             // Read at every question, and never kept in the history: it is stale by the next one.
-            const now = running(await open.durable.snapshot(LiveDoc, source.id, ctx), items)
+            const now =
+              point === undefined
+                ? running(await open.durable.snapshot(LiveDoc, source.id, ctx), items)
+                : ""
             const user: UserMessage = {
               role: "user",
               content: excerpt
@@ -190,13 +236,19 @@ export default defineFacet((host, self) => {
             // Kept in memory with its snapshot, for the follow-ups; saved without it.
             history.push(user, response.reply)
             attach = false
+            if (quoted) from = point ?? quoted.at
             const turn = { id, question, answer: response.answer, at: user.timestamp, reply: response.reply as unknown as Saved["turns"][number]["reply"] }
             await source.commit(async (tx) => {
               const doc = await tx.doc(Threads, source.id)
               const found = doc.threads.find((item) => item.id === thread && item.person === by)
-              if (found) found.turns.push(turn)
-              else doc.threads.push({ id: thread, person: by, at: turn.at, turns: [turn] } satisfies Saved)
+              const saving: Saved = found ?? { id: thread, person: by, at: turn.at, turns: [] }
+              saving.turns.push(turn)
+              if (from === undefined) delete saving.from
+              else saving.from = from
+              if (point !== undefined) saving.point = point
+              if (!found) doc.threads.push(saving)
             }, ctx)
+            branchable.set(from !== undefined)
             turns.set([...turns.value, { id, question, answer: response.answer }])
             return null
           } finally {

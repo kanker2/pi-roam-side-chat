@@ -9,6 +9,7 @@ import {
   Text,
 } from "@earendil-works/elanor-react"
 import {
+  type Context,
   defineFacet,
   type SessionId,
   Translations,
@@ -27,13 +28,13 @@ import {
   ErrorLine,
   NotAvailable,
   pageHold,
-  plugin,
   SheetFrame,
   slotOf,
   useAction,
   useCommand,
   useHeld,
   useHost,
+  useRegistry,
   useMessages,
   usePageSlot,
   useSheet,
@@ -44,6 +45,7 @@ import {
 } from "@earendil-works/pi-roam/v1/web/transcript"
 import { ModelPicker, useSessionModels } from "@earendil-works/pi-roam/v1/web/providers"
 import { memo, useEffect, useRef, useState } from "react"
+import { type Exported, type Place, Showing, ThreadActions } from "../contract.web.ts"
 import { sideChatPlugin } from "../plugin.ts"
 import { messages } from "./messages.ts"
 import { QUESTION_LIMIT, SideChat, type Summary, type Turn } from "./own.ts"
@@ -55,14 +57,13 @@ const askCommand: Command = {
   icon: ChatBubbleIcon,
 }
 
-const web = plugin("session.side-chat")
-type Place = { session: SessionId; conversation: ConversationKey }
-const Showing = web.pageSlot<Place | undefined>("showing", { initial: undefined })
-
-export default defineFacet((_host, self) => {
+export default defineFacet((host, self) => {
+  host.serve(ThreadActions, {
+    compose: (table) => [...new Map(table.flatMap(({ value }) => value).map((a) => [a.id, a])).values()],
+  })
   command(self, askCommand)
   self.contribute(Translations, messages.translations)
-  composerPart(self, { slot: "controls", part: web.id("button"), component: SideChatButton })
+  composerPart(self, { slot: "controls", part: sideChatPlugin.id("button"), component: SideChatButton })
   pageHold(self, SideChatSheet)
 })
 
@@ -97,17 +98,21 @@ function SideChatSheet() {
   if (!place || !isOpen("side-chat")) return null
   return (
     <SheetFrame title={t("title")} onClose={close}>
-      <SideChatPane {...place} />
+      <SideChatPane key={`${place.session}/${place.conversation}/${place.point}`} {...place} />
     </SheetFrame>
   )
 }
 
-const READ = ["turns", "current", "threads"] as const
+const READ = ["turns", "current", "threads", "about", "branchable"] as const
 const CHOICE = ["model"] as const
 
-export function SideChatPane({ session, conversation }: Place) {
+export function SideChatPane({ session, conversation, point }: Place) {
   const [pane] = useState(() => uuidv7())
-  const hold = useHeld(SideChat, { session, conversation, pane }, READ)
+  const hold = useHeld(
+    SideChat,
+    { session, conversation, pane, point: point ?? 0 },
+    READ,
+  )
   const { t } = useMessages(messages)
   switch (hold.kind) {
     case "loading":
@@ -140,6 +145,8 @@ function Thread({
   turns,
   current,
   threads,
+  about,
+  branchable,
 }: {
   session: SessionId
   conversation: ConversationKey
@@ -147,8 +154,12 @@ function Thread({
   turns: Turn[]
   current: Turn | null
   threads: Summary[]
+  about: string | null
+  branchable: boolean
 }) {
   const { t } = useMessages(messages)
+  const actions = useRegistry(ThreadActions)
+  const read = (context: Context): Promise<Exported> => send.read({}, context)
   const scroll = useRef<HTMLDivElement>(null)
   const follow = useRef(true)
   const editor = useRef<ComposerActions>(null)
@@ -221,6 +232,18 @@ function Thread({
         >
           <ArrowBackIcon /> {t("back")}
         </Button>
+      )}
+      {about && (
+        <Text className={styles.about}>
+          {t("about")} “{about}”
+        </Text>
+      )}
+      {branchable && turns.length > 0 && !current && (
+        <div className={styles.actions}>
+          {actions?.map(({ id, component: Action }) => (
+            <Action key={id} session={session} conversation={conversation} read={read} />
+          ))}
+        </div>
       )}
       <div
         className={styles.thread}
