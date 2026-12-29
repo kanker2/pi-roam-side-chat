@@ -18,7 +18,8 @@ export const messages = sideChatPlugin.messages({
     back: "All side chats",
     remove: "Delete",
     loading: "Opening Side Chat…",
-    noModel: "Choose an available model in the conversation, then try again.",
+    noModel:
+      "Known bug: only models this session already uses can answer. Pick the chat’s model and try again.",
     tooLong: "Shorten your question to 16,000 characters or fewer.",
     failed: "Side Chat couldn’t finish the answer. Try again.",
   },
@@ -38,7 +39,7 @@ export const messages = sideChatPlugin.messages({
     back: "所有問答",
     remove: "刪除",
     loading: "正在開啟 Side Chat…",
-    noModel: "請先在對話中選擇可用的模型，再試一次。",
+    noModel: "已知問題：目前只有此工作階段已在使用的模型能回答。請改選對話的模型再試一次。",
     tooLong: "請將問題縮短至 16,000 個字元以內。",
     failed: "Side Chat 無法完成回覆，請再試一次。",
   },

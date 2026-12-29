@@ -33,6 +33,8 @@ pi-roam plugin install git:github.com/kanker2/pi-roam-side-chat
 
 The picker under the question changes the model and thinking level until the window closes.
 
+**Known bug:** for now, only the models the session already uses can answer: its own, or the one of any of its conversations. Picking another model shows an error; pick the chat’s model again.
+
 ![Model picker open in the Side Chat window](docs/models.png)
 
 ### On a phone
