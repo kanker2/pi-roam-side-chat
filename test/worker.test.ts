@@ -42,7 +42,7 @@ test("Side Chat uses the session model, keeps follow-ups per pane and leaves the
     {
       workspace: root,
       by,
-      script: ["First reply", "Follow-up reply", "Later reply", "Earlier reply", "Second main reply", "Again"],
+      script: ["First reply", "Follow-up reply", "Later reply", "Earlier reply"],
     },
     context,
   )
@@ -117,32 +117,20 @@ test("Side Chat uses the session model, keeps follow-ups per pane and leaves the
       ["Why?", "Tell me more", "And later?"],
     )
     assert.doesNotMatch(JSON.stringify(exported), /Main task/)
-    // Asked about an earlier entry, it belongs to that entry and sees nothing after it.
+    // Asked about an earlier entry, it is about that entry but belongs where the conversation is now.
     const first = (before.items as { id: number }[]).map((entry) => entry.id).sort((a, b) => a - b)[0]!
     const earlier = withTicks(await ctx.get(SideChat, { ...target, pane: "three", point: first }), "send")
     assert.ok(earlier)
     await earlier.refresh(ctx)
     assert.equal(earlier.about.value, "Main task")
     await earlier.ask({ question: "Before that?", model: null }, ctx)
-    assert.equal((await earlier.read({}, ctx)).at, first)
-    await earlier.back(ctx)
-    assert.deepEqual(
-      earlier.threads.value.map(({ question }) => question),
-      ["Before that?"],
-    )
-    // At the end of the conversation too: it is of the current turn.
-    await fresh.back(ctx)
-    assert.deepEqual(
-      fresh.threads.value.map(({ question }) => question),
-      ["Before that?", "Why?"],
-    )
-    await earlier.show(earlier.threads.value[0]!.id, ctx)
+    assert.equal((await earlier.read({}, ctx)).at, newest)
+    const kept = earlier.threads.value.length
     await earlier.discard(ctx)
     assert.deepEqual(earlier.turns.value, [])
     assert.equal(earlier.branchable.value, false)
     await earlier.refresh(ctx)
-    assert.equal(earlier.threads.value.length, 0)
-    await fresh.show(thread!.id, ctx)
+    assert.equal(earlier.threads.value.length, kept)
     assert.deepEqual(await feed.entries({ limit: 100 }, ctx), before)
     // The whole session's list, live, with the entry each thread started at; nobody else's.
     const mine = withTicks(await ctx.get(MyThreads, { session }), "send")
@@ -161,27 +149,6 @@ test("Side Chat uses the session model, keeps follow-ups per pane and leaves the
     await fresh.back(ctx)
     assert.deepEqual(fresh.turns.value, [])
     assert.equal(fresh.threads.value.length, 1)
-    // After the next question it is no longer listed, except from the entry it started at; it is kept.
-    await feed.submit({ parts: ["Next task"], requestId: uuidv7(), whenBusy: "steer" }, ctx)
-    await until(
-      feed.view,
-      (view) =>
-        (view as ConversationView | null)?.entries.filter((entry) => entry.kind === "pi.assistant")
-          .length === 2,
-      within("second main reply", ctx),
-    )
-    await fresh.refresh(ctx)
-    assert.equal(fresh.threads.value.length, 0)
-    assert.equal(mine.threads.value.length, 1)
-    const there = withTicks(await ctx.get(SideChat, { ...target, pane: "four", point: newest! }), "send")
-    assert.ok(there)
-    await there.refresh(ctx)
-    assert.equal(there.threads.value.length, 1)
-    // Followed up in a window opened before that question, or reopened, it sees up to where it started.
-    await fresh.show(thread!.id, ctx)
-    await fresh.ask({ question: "Still?", model: null }, ctx)
-    assert.equal((await fresh.read({}, ctx)).at, newest)
-    await fresh.back(ctx)
     await fresh.remove(thread!.id, ctx)
     assert.equal(fresh.threads.value.length, 0)
     await until(mine.threads, (list) => list.length === 0, within("list reload", ctx))

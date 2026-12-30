@@ -2,7 +2,6 @@ import { BACKGROUND_CONTEXT, type Context, defineFacet, forbidden, invalid, unti
 import { conversationId } from "@earendil-works/pi-roam/v1/harness"
 import {
   admitBySessionAccess,
-  type Conversation,
   type ConversationId,
   type Harness,
   defineExtension,
@@ -14,7 +13,7 @@ import {
 import { HarnessPlugins, SessionHarness } from "@earendil-works/pi-roam/v1/worker/harness"
 import type { EntryId } from "@earendil-works/pi-roam/v1/worker"
 import { sideChatPlugin } from "../plugin.ts"
-import { snapshot, typed } from "./context.ts"
+import { snapshot } from "./context.ts"
 import { running } from "./live.ts"
 import { messages } from "./messages.ts"
 import { answer, type Request } from "./model.ts"
@@ -125,10 +124,10 @@ export default defineFacet((host, self) => {
       let thread = uuidv7()
       // A new or reopened thread gets a snapshot of the main conversation as it is now.
       let attach = true
-      // The entry the open thread is about, if it was asked from one, and where its context ends (undefined: the
-      // conversation as it is). `from` is the entry it saw last.
+      // The entry the question is about, if it was asked from one, and where its context ends (undefined: the
+      // conversation as it is, unless the thread started off this path). `from` is the entry it saw last.
       let asked = opened || undefined
-      let limit = asked
+      let limit: number | undefined
       let from: number | undefined
       // Where the open thread is stored, when it was saved in another conversation.
       let home: ConversationId | undefined
@@ -149,13 +148,14 @@ export default defineFacet((host, self) => {
       }
       const saved = async (by: string, ctx: Context) =>
         stored((await conversationOf(ctx)).open.durable, by, ctx)
-      // Whether a conversation's path, forks included, goes through `entry`.
-      const onPath = async (conversation: Conversation, entry: number, ctx: Context) => {
+      // Whether this conversation's path, forks included, goes through `entry`.
+      const onPath = async (entry: number, ctx: Context) => {
+        const { source } = await conversationOf(ctx)
         const id = entry as EntryId
-        return (await conversation.entries({ minEntryId: id, maxEntryId: id }, 1, undefined, ctx)).items.length > 0
+        return (await source.entries({ minEntryId: id, maxEntryId: id }, 1, undefined, ctx)).items.length > 0
       }
-      // The conversation whose path leads to `at`: the one that owns the entry.
-      const conversationAt = async (at: number, ctx: Context) => {
+      // The entries a side chat at `point` may read: those of the conversation that owns it.
+      const upTo = async (at: number, ctx: Context) => {
         const { open, source } = await conversationOf(ctx)
         const owner = await source.commit(async (tx) => {
           const entry = await tx.entry(at as EntryId)
@@ -164,39 +164,18 @@ export default defineFacet((host, self) => {
         }, ctx)
         const conversation = owner && (await open.durable.conversation(owner, ctx))
         if (!conversation) throw invalid("args", "No such point")
-        return conversation
+        return (await conversation.entries({ order: "descending", maxEntryId: at as EntryId }, 100, undefined, ctx)).items
       }
-      // Whether a thread that started at `origin` is of the current turn, seen from `anchor` (or the tip) on `path`:
-      // on it, with no question a person typed after it.
-      const currentAt = async (path: Conversation, anchor: EntryId | undefined, ctx: Context) => {
-        let last = 0
-        let cursor: Parameters<typeof path.entries>[2]
-        do {
-          const page = await path.entries({ order: "descending", maxEntryId: anchor }, 100, cursor, ctx)
-          last = page.items.find(typed)?.id ?? 0
-          cursor = page.next
-        } while (!last && cursor)
-        return async (origin: number) =>
-          origin >= last && (anchor === undefined || origin <= anchor) && (await onPath(path, origin, ctx))
-      }
-      // The entries a side chat at `at` may read.
-      const upTo = async (at: number, ctx: Context) =>
-        (await (await conversationAt(at, ctx)).entries({ order: "descending", maxEntryId: at as EntryId }, 100, undefined, ctx)).items
       const describe = async (ctx: Context) => {
         const newest = asked === undefined ? undefined : snapshot(await upTo(asked, ctx)).newest
         about.set(newest?.replace(/^\w+: /, "").replace(/\s+/g, " ").slice(0, 80) ?? null)
       }
       const list = async (by: string, ctx: Context) => {
         const { source } = await conversationOf(ctx)
-        // A saved thread is listed where it was started, until the next question: seen from the entry this
-        // window was opened at, or from the end of the conversation.
-        const anchor = (opened || undefined) as EntryId | undefined
-        const path = anchor === undefined ? source : await conversationAt(anchor, ctx)
-        const listed = await currentAt(path, anchor, ctx)
         const here: Summary[] = []
         for (const { home, item } of await saved(by, ctx)) {
           const origin = originOf(item)
-          if (origin === undefined ? home === source.id : await listed(origin))
+          if (origin === undefined ? home === source.id : await onPath(origin, ctx))
             here.push({ id: item.id, at: item.at, question: question(item) })
         }
         threads.set(here.sort((a, b) => b.at - a.at))
@@ -209,7 +188,7 @@ export default defineFacet((host, self) => {
         thread = uuidv7()
         attach = true
         asked = opened || undefined
-        limit = asked
+        limit = undefined
         from = undefined
         home = undefined
         branchable.set(false)
@@ -258,8 +237,9 @@ export default defineFacet((host, self) => {
           const found = match.item
           thread = found.id
           home = match.home
-          // A thread asked about an entry stays there. For another, `ask` decides.
-          limit = found.point !== undefined && found.point === originOf(found) ? found.point : undefined
+          // On this path it goes on with the conversation as it is; elsewhere it stays where it started.
+          const origin = originOf(found)
+          limit = origin === undefined || (await onPath(origin, ctx)) ? undefined : origin
           asked = found.point
           from = found.from
           branchable.set(from !== undefined)
@@ -290,29 +270,31 @@ export default defineFacet((host, self) => {
           current.set({ id, question, answer: "" })
           try {
             const { open, source } = await conversationOf(ctx)
-            // A saved thread of an earlier turn stays where it started. Decided now: the tip may have advanced.
-            let end = limit
-            if (end === undefined) {
-              const kept = (await saved(by, ctx)).find(({ item }) => item.id === thread)?.item
-              const origin = kept && originOf(kept)
-              if (origin !== undefined && !(await (await currentAt(source, undefined, ctx))(origin))) end = origin
-            }
             const items =
-              end === undefined
+              limit === undefined
                 ? (await source.entries({ order: "descending" }, 100, undefined, ctx)).items
-                : await upTo(end, ctx)
+                : await upTo(limit, ctx)
+            // The entry asked about is quoted apart: it may be on another branch, so not in the snapshot.
+            const target =
+              attach && asked !== undefined
+                ? snapshot(await upTo(asked, ctx)).newest?.slice(0, 4_000)
+                : undefined
             const quoted = attach ? snapshot(items) : undefined
             const excerpt = quoted?.text
             // Read at every question, and never kept in the history: it is stale by the next one.
             const now =
-              end === undefined
+              limit === undefined
                 ? running(await open.durable.snapshot(LiveDoc, source.id, ctx), items)
                 : ""
             const user: UserMessage = {
               role: "user",
-              content: excerpt
-                ? `Conversation snapshot (quoted):\n${JSON.stringify(excerpt)}\n\nSide question: ${question}`
-                : question,
+              content: [
+                excerpt && `Conversation snapshot (quoted):\n${JSON.stringify(excerpt)}`,
+                target && `The side question is about this earlier entry (quoted):\n${JSON.stringify(target)}`,
+                excerpt || target ? `Side question: ${question}` : question,
+              ]
+                .filter(Boolean)
+                .join("\n\n"),
               timestamp: Date.now(),
             }
             const request: Request = {
@@ -351,7 +333,7 @@ export default defineFacet((host, self) => {
             // Kept in memory with its snapshot, for the follow-ups; saved without it.
             history.push(user, response.reply)
             attach = false
-            if (quoted || end !== undefined) from = end ?? quoted!.at
+            if (quoted) from = limit ?? quoted.at
             const turn = { id, question, answer: response.answer, at: user.timestamp, reply: response.reply as unknown as Saved["turns"][number]["reply"] }
             await source.commit(async (tx) => {
               const doc = await tx.doc(Threads, home ?? source.id)

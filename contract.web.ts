@@ -8,19 +8,11 @@ import { useState } from "react"
 import { type Mine, MyThreads, SideChat } from "./src/own.ts"
 
 /**
- * `point`: a durable entry id a new side chat is asked about: it belongs to that entry and sees the questions and
- * answers up to it, nothing later. The window lists the saved side chats of that entry. Without it, those started
- * at the end of the conversation since its last question.
+ * `point`: a durable entry id a new side chat is asked about: it sees the conversation as it is, is told the question
+ * is about that entry, and belongs where the conversation is now, not at the entry.
  * `thread`: the id of a saved side chat to open, from `useMyThreads`.
- * `threads`: ids from `useMyThreads`; the window lists exactly these, wherever they are.
  */
-export type Place = {
-  session: SessionId
-  conversation: ConversationKey
-  point?: number
-  thread?: string
-  threads?: string[]
-}
+export type Place = { session: SessionId; conversation: ConversationKey; point?: number; thread?: string }
 
 /** Setting it opens the window. */
 export const Showing = plugin("session.side-chat").pageSlot<Place | undefined>("showing", {
@@ -54,7 +46,8 @@ export function useCanAsk({ session, conversation }: Place): boolean {
 }
 
 /**
- * A saved side chat of the person looking: `entry` is the durable entry it started at, `at` when it was first asked. Nobody else's are ever listed.
+ * A saved side chat of the person looking: `entry` is the durable entry it started at (it belongs to every path
+ * through it), `at` when it was first asked. Nobody else's are ever listed.
  */
 export type MyThread = Mine
 

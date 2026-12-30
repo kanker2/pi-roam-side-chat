@@ -1,11 +1,6 @@
 import { INPUT_ENTRY, inputAuthor, saidParts } from "@earendil-works/pi-roam/v1/harness"
 import type { EntryRecord } from "@earendil-works/pi-roam/v1/worker"
 
-/** A question a person typed. */
-export const typed = (entry: EntryRecord) =>
-  entry.model?.[0]?.role === "user" &&
-  (entry.kind === "pi.user" || (entry.kind === INPUT_ENTRY && inputAuthor(entry)?.kind === "person"))
-
 // Durable returns newest first. Keep only what people typed and Pi answered, never
 // sender blocks, expanded mentions, chat digests, tool traffic or hidden reasoning.
 export function snapshot(entries: readonly EntryRecord[]) {
@@ -18,7 +13,7 @@ export function snapshot(entries: readonly EntryRecord[]) {
     const message = entry.model?.[0]
     let content: string | readonly { type: string; text?: string }[]
     if (entry.kind === INPUT_ENTRY && message?.role === "user") {
-      if (!typed(entry) || typeof message.content === "string") continue
+      if (inputAuthor(entry)?.kind !== "person" || typeof message.content === "string") continue
       content = saidParts(message.content, entry)
     } else if (entry.kind === "pi.user" && message?.role === "user") {
       content = message.content
