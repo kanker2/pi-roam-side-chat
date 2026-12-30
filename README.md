@@ -27,7 +27,7 @@ pi-roam plugin install git:github.com/kanker2/pi-roam-side-chat
 
 ### Saved side chats
 
-**All side chats** lists them with their first question and time. Select one to continue it, or **×** to delete it.
+**All side chats** lists, with their first question and time, those started here since your last question to Pi. Select one to continue it, or **×** to delete it.
 
 ![List of two saved side chats with their time and a delete button](docs/saved.png)
 
@@ -47,13 +47,13 @@ The screenshots use example data and a simulated model (`faux-1`).
 
 ## For other plugins
 
-`pi-roam-side-chat/contract.web` lets a plugin open the window at a point of the conversation (`Showing`), or at a saved thread, add actions to the top of a thread (`ThreadActions`, which can read it, discard it and close the window), ask if the person may send (`useCanAsk`) and list the person's saved threads of the session with the entry each started at (`useMyThreads`). Side Chat does not need any other plugin.
+`pi-roam-side-chat/contract.web` lets a plugin open the window at a point of the conversation (`Showing`), at a saved thread, or with a list of chosen saved threads, add actions to the top of a thread (`ThreadActions`, which can read it, discard it and close the window), ask if the person may send (`useCanAsk`) and list the person's saved threads of the session with the entry each started at (`useMyThreads`). Side Chat does not need any other plugin.
 
 ## What it sends and stores
 
-Side Chat sends your question and a text snapshot to the model provider. The snapshot uses up to 40,000 characters of user messages and Pi replies from the latest 100 entries. It excludes finished tool calls (those running when you ask are sent, with their output so far), thinking, attachments and expanded mentions. Follow-ups use the same snapshot and completed side answers, not later main messages. Model usage may incur charges.
+Side Chat sends your question and a text snapshot to the model provider. The snapshot uses up to 40,000 characters of user messages and Pi replies from the latest 100 entries. It excludes finished tool calls (those running when you ask are sent, with their output so far), thinking, attachments and expanded mentions. Follow-ups use the same snapshot and completed side answers, not later main messages. A side chat asked about an entry gets only the messages up to that entry, and no running tools. Model usage may incur charges.
 
-Side Chat has no tools and never posts to the main conversation. Answered side chats are saved on the server, visible only to the person who asked, until deleted. A side chat follows the conversation forward: it is listed in every branch that goes through the point it started at, and there it goes on with the conversation as it is. A side chat asked about an earlier entry works the same: it belongs where the conversation is now, and the model is told which entry the question is about. A reopened side chat gets a new snapshot, which is never stored. An answer in progress is discarded if the window closes. Open Side Chat from its button or the command palette, not with a slash command in the main composer.
+Side Chat has no tools and never posts to the main conversation. Answered side chats are saved on the server, visible only to the person who asked, until deleted. A side chat belongs where it was started: at the end of the conversation, or at the entry it was asked about. It is listed there until the next question to Pi, and nowhere later; it is kept. One asked about an entry gets the conversation only up to that entry. Another goes on with the conversation as it is until your next question to Pi (or on another branch); from then on, reopened or followed up, it gets the conversation only up to where it started, and no running tools. A reopened side chat gets a new snapshot, which is never stored. An answer in progress is discarded if the window closes. Open Side Chat from its button or the command palette, not with a slash command in the main composer.
 
 ## Origin
 

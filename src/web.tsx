@@ -45,7 +45,7 @@ import {
 } from "@earendil-works/pi-roam/v1/web/transcript"
 import { ModelPicker, useSessionModels } from "@earendil-works/pi-roam/v1/web/providers"
 import { memo, useEffect, useRef, useState } from "react"
-import { type Exported, type Place, Showing, ThreadActions } from "../contract.web.ts"
+import { type Exported, type Place, Showing, ThreadActions, useMyThreads } from "../contract.web.ts"
 import { sideChatPlugin } from "../plugin.ts"
 import { messages } from "./messages.ts"
 import { QUESTION_LIMIT, SideChat, type Summary, type Turn } from "./own.ts"
@@ -99,7 +99,7 @@ function SideChatSheet() {
   return (
     <SheetFrame title={t("title")} onClose={close}>
       <SideChatPane
-        key={`${place.session}/${place.conversation}/${place.point}/${place.thread}`}
+        key={`${place.session}/${place.conversation}/${place.point}/${place.thread}/${place.threads}`}
         {...place}
         close={close}
       />
@@ -115,6 +115,7 @@ export function SideChatPane({
   conversation,
   point,
   thread,
+  threads: only,
   close = () => {},
 }: Place & { close?: () => void }) {
   const [pane] = useState(() => uuidv7())
@@ -139,6 +140,7 @@ export function SideChatPane({
           session={session}
           conversation={conversation}
           open={thread}
+          only={only}
           send={send}
           close={close}
           {...hold.held.data}
@@ -154,11 +156,12 @@ function Thread({
   session,
   conversation,
   open,
+  only,
   send,
   close,
   turns,
   current,
-  threads,
+  threads: here,
   about,
   branchable,
 }: {
@@ -166,6 +169,8 @@ function Thread({
   conversation: ConversationKey
   // A saved thread to show at once.
   open?: string
+  // The saved threads to list instead of those of this place.
+  only?: string[]
   send: Access<typeof SideChat, "send">
   close: () => void
   turns: Turn[]
@@ -175,6 +180,10 @@ function Thread({
   branchable: boolean
 }) {
   const { t } = useMessages(messages)
+  const mine = useMyThreads(session)
+  const threads = only
+    ? mine.filter(({ id }) => only.includes(id)).sort((a, b) => b.at - a.at)
+    : here
   const actions = useRegistry(ThreadActions)
   const read = (context: Context): Promise<Exported> => send.read({}, context)
   const discard = async (context: Context) => {

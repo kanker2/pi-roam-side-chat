@@ -4,7 +4,7 @@ import { allow, constant, BACKGROUND_CONTEXT as context } from "@earendil-works/
 import { ids, ROOT_CONVERSATION } from "@earendil-works/pi-roam/v1/testing"
 import { insertText, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page"
 import { waitFor } from "@testing-library/dom"
-import { SideChat, type Summary, type Turn } from "../src/own.ts"
+import { type Mine, MyThreads, SideChat, type Summary, type Turn } from "../src/own.ts"
 import { SideChatPane } from "../src/web.tsx"
 import sideChatWeb from "../web.tsx"
 
@@ -110,4 +110,84 @@ test("the window: sending and stopping a follow-up leave the main draft alone", 
   assert.ok(!screen.queryByText("Partial reply"))
   assert.ok(screen.getByText("First reply"))
   assert.equal(screen.getByDisplayValue("Stay here").getAttribute("aria-label"), "Main draft")
+})
+
+test("the window: Place.threads lists exactly those threads, also after All side chats, and deletes them", async (t) => {
+  const all: Mine[] = [
+    { id: "a", question: "Chosen one", entry: 1, at: 1 },
+    { id: "b", question: "Chosen two", entry: 2, at: 2 },
+    { id: "c", question: "Not chosen", entry: 3, at: 3 },
+  ]
+  const removed: string[] = []
+  let drop = (_id: string) => {}
+  const page = await pageStandIns(
+    {
+      as: { person: ids.person("owner"), name: "Owner", owner: true },
+      builtIns: ["commands", "things", "transcript", "mentions", "preferences"],
+      facets: [{ name: "session.side-chat", facet: sideChatWeb }],
+      serve: [
+        {
+          session: target.session,
+          serve(host) {
+            host.serve(
+              MyThreads,
+              (_params, _principal, _admitted, self) => {
+                const threads = self.writable<Mine[]>(all)
+                drop = (id) => threads.set(threads.value.filter((each) => each.id !== id))
+                return { threads: () => self.derive([threads], ([value]) => value) }
+              },
+              { admit: () => constant(allow({ granted: ["send"] })) },
+            )
+            host.serve(
+              SideChat,
+              (_params, _principal, _admitted, self) => {
+                const turns = self.writable<Turn[]>([])
+                // The list of this place, which `threads` replaces.
+                const threads = self.writable<Summary[]>([{ id: "h", question: "Listed here", at: 9 }])
+                return {
+                  turns: () => self.derive([turns], ([value]) => value),
+                  current: () => self.derive([turns], () => null),
+                  threads: () => self.derive([threads], ([value]) => value),
+                  about: () => self.derive([turns], () => null),
+                  branchable: () => self.derive([turns], () => false),
+                  read: async () => ({ at: 1, turns: [] }),
+                  discard: async () => null,
+                  refresh: async () => null,
+                  show: async (id) => {
+                    turns.set([{ id, question: "Shown", answer: "Its answer" }])
+                    return null
+                  },
+                  back: async () => {
+                    turns.set([])
+                    return null
+                  },
+                  remove: async (id) => {
+                    removed.push(id)
+                    drop(id)
+                    return null
+                  },
+                  ask: async () => null,
+                }
+              },
+              { admit: () => constant(allow({ granted: ["send"] })) },
+            )
+          },
+        },
+      ],
+    },
+    context,
+  )
+  t.after(() => page.close(context))
+  page.render(<SideChatPane {...target} threads={["a", "b"]} />)
+  const { screen, user } = page
+  await user.click(await screen.findByRole("button", { name: /^Chosen one/ }))
+  await screen.findByText("Its answer")
+  await user.click(screen.getByRole("button", { name: "All side chats" }))
+  await screen.findByRole("button", { name: /^Chosen two/ })
+  assert.ok(!screen.queryByText("Not chosen"))
+  assert.ok(!screen.queryByText("Listed here"))
+  await user.click(screen.getByRole("button", { name: "Delete: Chosen two" }))
+  await waitFor(() => assert.ok(!screen.queryByText("Chosen two")))
+  assert.deepEqual(removed, ["b"])
+  assert.ok(screen.getByText("Chosen one"))
 })
