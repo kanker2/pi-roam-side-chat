@@ -1,6 +1,7 @@
 import { imageLinks, Markdown } from "@earendil-works/elanor-markdown/react"
 import {
   Composer,
+  CopyButton,
   type ComposerActions,
   type ComposerValue,
   Button,
@@ -377,6 +378,16 @@ const Exchange = memo(function Exchange({
           <Markdown text={turn.answer} components={imageLinks} breaks writing={writing} />
         ) : (
           <Text>{t("waiting")}</Text>
+        )}
+        {!writing && turn.answer && (
+          <CopyButton
+            aria-label={t("copy")}
+            title={t("copy")}
+            copiedLabel={t("copied")}
+            hierarchy="tertiary"
+            density="compact"
+            value={turn.answer}
+          />
         )}
       </article>
     </>

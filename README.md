@@ -5,6 +5,7 @@ Ask side questions in a floating window over a Pi Roam conversation, while Pi ke
 ![Side Chat window over a conversation, answering what Pi is running and a follow-up question](docs/window.png)
 
 - **Sees the work:** ask what Pi is doing and why. It reads the reasoning, tool calls and results of the turn you ask about.
+- **Copies answers:** the button under a finished answer copies its Markdown text.
 - **Stays on its question:** later messages never enter it.
 - **Keeps your side chats:** continue or delete them later.
 - **Picks its own model and thinking level:** by default, the chat's model with the least thinking.
