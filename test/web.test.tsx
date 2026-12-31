@@ -35,7 +35,7 @@ test("the window: sending and stopping a follow-up leave the main draft alone", 
                   threads: () => self.derive([threads], ([value]) => value),
                   about: () => self.derive([threads], () => null),
                   branchable: () => self.derive([threads], () => false),
-                  read: async () => ({ at: 1, turns: [] }),
+                  read: async () => ({ at: 1, live: false, turns: [] }),
                   discard: async () => null,
                   refresh: async () => {
                     threads.set([{ id: "old", question: "Old question", at: 0 }])

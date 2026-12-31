@@ -8,8 +8,9 @@ import { useState } from "react"
 import { type Mine, MyThreads, SideChat } from "./src/own.ts"
 
 /**
- * `point`: a durable entry id a new side chat is asked about: it sees the conversation as it is, is told the question
- * is about that entry, and belongs where the conversation is now, not at the entry.
+ * `point`: a durable entry id a new side chat belongs to: it reads the conversation up to it, nothing later. When it is
+ * the last question, the side chat follows that turn until the next question. Without it, the side chat belongs to the
+ * last question at its first side question.
  * `thread`: the id of a saved side chat to open, from `useMyThreads`.
  */
 export type Place = { session: SessionId; conversation: ConversationKey; point?: number; thread?: string }
@@ -19,8 +20,11 @@ export const Showing = plugin("session.side-chat").pageSlot<Place | undefined>("
   initial: undefined,
 })
 
-/** A thread's questions and text answers. `at`: the entry of the conversation it is about. */
-export type Exported = { at: number; turns: { question: string; reply: unknown }[] }
+/**
+ * A thread's questions and text answers. `at`: the entry of the conversation it belongs to (branch from it, not from the
+ * tip). `live`: what it reads can still grow, as the turn or the tool call at `at` is not over.
+ */
+export type Exported = { at: number; live: boolean; turns: { question: string; reply: unknown }[] }
 
 export type ThreadActionProps = {
   session: SessionId
@@ -46,7 +50,7 @@ export function useCanAsk({ session, conversation }: Place): boolean {
 }
 
 /**
- * A saved side chat of the person looking: `entry` is the durable entry it started at (it belongs to every path
+ * A saved side chat of the person looking: `entry` is the durable entry it belongs to (it is of every path
  * through it), `at` when it was first asked. Nobody else's are ever listed.
  */
 export type MyThread = Mine

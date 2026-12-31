@@ -9,6 +9,7 @@ import {
   withTicks,
 } from "@earendil-works/pi-roam/v1"
 import { makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server"
+import { INPUT_ENTRY } from "@earendil-works/pi-roam/v1/harness"
 import { AgentConversation, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions"
 import {
   callAnswer,
@@ -108,23 +109,26 @@ test("Side Chat uses the session model, keeps follow-ups per pane and leaves the
       fresh.turns.value.map(({ answer }) => answer),
       ["First reply", "Follow-up reply", "Later reply"],
     )
-    // The thread knows the entry it is about and gives its text turns, nothing of the snapshot.
+    // The thread knows the question it belongs to and gives its text turns, nothing of the quote.
     const exported = await fresh.read({}, ctx)
-    const newest = (before.items as { id: number }[]).map((entry) => entry.id).sort((a, b) => b - a)[0]
-    assert.equal(exported.at, newest)
+    const asked = (before.items as { id: number; kind: string }[]).find(
+      (entry) => entry.kind === INPUT_ENTRY,
+    )!.id
+    assert.equal(exported.at, asked)
+    assert.equal(exported.live, true)
     assert.deepEqual(
       exported.turns.map(({ question }) => question),
       ["Why?", "Tell me more", "And later?"],
     )
     assert.doesNotMatch(JSON.stringify(exported), /Main task/)
-    // Asked about an earlier entry, it is about that entry but belongs where the conversation is now.
+    // Opened on an entry, it belongs to that entry.
     const first = (before.items as { id: number }[]).map((entry) => entry.id).sort((a, b) => a - b)[0]!
     const earlier = withTicks(await ctx.get(SideChat, { ...target, pane: "three", point: first }), "send")
     assert.ok(earlier)
     await earlier.refresh(ctx)
     assert.equal(earlier.about.value, "Main task")
     await earlier.ask({ question: "Before that?", model: null }, ctx)
-    assert.equal((await earlier.read({}, ctx)).at, newest)
+    assert.equal((await earlier.read({}, ctx)).at, first)
     const kept = earlier.threads.value.length
     await earlier.discard(ctx)
     assert.deepEqual(earlier.turns.value, [])
@@ -137,7 +141,7 @@ test("Side Chat uses the session model, keeps follow-ups per pane and leaves the
     assert.ok(mine)
     assert.deepEqual(
       mine.threads.value.map(({ id, entry }) => [id, entry]),
-      [[thread!.id, newest]],
+      [[thread!.id, asked]],
     )
     const other = await person(server, { name: "Writer", in: [session], role: "editor" }, context)
     const theirs = await server.client(other, context)

@@ -4,7 +4,8 @@ Ask side questions in a floating window over a Pi Roam conversation, while Pi ke
 
 ![Side Chat window over a conversation, answering what Pi is running and a follow-up question](docs/window.png)
 
-- **Sees running tools:** ask what Pi is doing and how far it got.
+- **Sees the work:** ask what Pi is doing and why. It reads the reasoning, tool calls and results of the turn you ask about.
+- **Stays on its question:** later messages never enter it.
 - **Keeps your side chats:** continue or delete them later.
 - **Picks its own model and thinking level:** by default, the chat's model with the least thinking.
 - **Works on phones:** the window fills the screen.
@@ -25,9 +26,21 @@ pi-roam plugin install git:github.com/kanker2/pi-roam-side-chat
 2. Select the chat bubble button in the message box, or press **Ctrl+K** (**Cmd+K** on macOS) and search for **Side Chat**.
 3. Type a question and press **Enter** (**Shift+Enter** for a new line). Follow up in the same window.
 
+### What a side chat reads
+
+A side chat belongs to one entry of the conversation: the last question (a person's message) when you first ask, or the entry you open it on. It reads the questions and text answers before that entry's turn, and that turn in full up to the entry. A turn goes from a question to the next one.
+
+| Entry | The side chat reads of its turn |
+| --- | --- |
+| The last question | Everything so far, also the answer and tool output still being written. The next question closes the turn. |
+| An older question | The question only, without its answer. |
+| An answer | The turn up to that answer. |
+| A finished tool | The turn up to that tool and its result. |
+| A running tool | The turn up to that tool: its output so far, then its result. |
+
 ### Saved side chats
 
-**All side chats** lists them with their first question and time. Select one to continue it, or **×** to delete it.
+**All side chats** lists them with their first question and time. Select one to continue it, or **×** to delete it. A side chat you continue reads the same part of the conversation as before, and **About** shows its entry.
 
 ![List of two saved side chats with their time and a delete button](docs/saved.png)
 
@@ -47,13 +60,24 @@ The screenshots use example data and a simulated model (`faux-1`).
 
 ## For other plugins
 
-`pi-roam-side-chat/contract.web` lets a plugin open the window at a point of the conversation (`Showing`), or at a saved thread, add actions to the top of a thread (`ThreadActions`, which can read it, discard it and close the window), ask if the person may send (`useCanAsk`) and list the person's saved threads of the session with the entry each started at (`useMyThreads`). Side Chat does not need any other plugin.
+`pi-roam-side-chat/contract.web` lets a plugin open the window on an entry of the conversation (`Showing`), or at a saved thread, add actions to the top of a thread (`ThreadActions`, which can read it, discard it and close the window), ask if the person may send (`useCanAsk`) and list the person's saved threads of the session with the entry each belongs to (`useMyThreads`). `read` gives that entry (`at`, where to branch from) and whether what the thread reads can still grow (`live`). Side Chat does not need any other plugin.
 
 ## What it sends and stores
 
-Side Chat sends your question and a text snapshot to the model provider. The snapshot uses up to 40,000 characters of user messages and Pi replies from the latest 100 entries. It excludes finished tool calls (those running when you ask are sent, with their output so far), thinking, attachments and expanded mentions. Follow-ups use the same snapshot and completed side answers, not later main messages. Model usage may incur charges.
+Side Chat sends your question, your earlier side questions and answers, and a text copy of part of the conversation to the model provider:
 
-Side Chat has no tools and never posts to the main conversation. Answered side chats are saved on the server, visible only to the person who asked, until deleted. A side chat follows the conversation forward: it is listed in every branch that goes through the point it started at, and there it goes on with the conversation as it is. A side chat asked about an earlier entry works the same: it belongs where the conversation is now, and the model is told which entry the question is about. A reopened side chat gets a new snapshot, which is never stored. An answer in progress is discarded if the window closes. Open Side Chat from its button or the command palette, not with a slash command in the main composer.
+- Before the entry's turn: questions and text answers only.
+- The entry's turn (see [What a side chat reads](#what-a-side-chat-reads)): also **the model's reasoning, tool calls with their arguments, tool results and running output**, and reports from subagents, other agents and plugins. These can contain file contents, command output and secrets that a tool printed.
+
+It never sends attachments, expanded mentions or anything after the entry's cut.
+
+**Limits:** 40,000 characters, from up to 100 entries of the turn and 100 before it. The turn comes first: its question, then its newest steps; older steps are left out. Up to 10,000 characters stay for the conversation before it, and more if the turn is short. Long reasoning and tool arguments are cut to 4,000 characters, long results and messages to 8,000, keeping their start and end. Running output keeps its last 8,000.
+
+Follow-ups build the copy again, so a turn that goes on is up to date. Model usage may incur charges.
+
+Side Chat has no tools and never posts to the main conversation. Answered side chats are saved on the server, visible only to the person who asked, until deleted: your questions, the answers and the entry, never the copy of the conversation. A side chat is listed in every branch that goes through its entry. An answer in progress is discarded if the window closes. Open Side Chat from its button or the command palette, not with a slash command in the main composer.
+
+Side chats saved by an earlier version are kept. Each belongs to the entry it was opened on, or else to the newest question or answer it had seen.
 
 ## Origin
 

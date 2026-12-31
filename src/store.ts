@@ -8,11 +8,13 @@ export type Saved = {
   id: string
   person: string
   at: number
-  // The entry it started at (every path through it shows the thread), the one its last question saw,
-  // and the entry it was asked about, if it was asked from one. Threads saved before `origin` lack it.
+  // The entry it belongs to: it reads nothing after it, and every path through it shows the thread.
   origin?: number
-  from?: number
+  // It follows the turn `origin`'s question starts. Threads saved without it do, when `origin` is a question.
+  live?: boolean
+  // Only in threads saved before they belonged to one entry: the one asked about, and the one last seen.
   point?: number
+  from?: number
   // The question and the reply only: the snapshot of the main conversation is never stored.
   turns: { id: string; question: string; answer: string; at: number; reply: Reply }[]
 }

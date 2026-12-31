@@ -1,6 +1,7 @@
 import {
   arr,
   bool,
+  evolve,
   int,
   unknown,
   method,
@@ -39,13 +40,13 @@ export const MyThreads = sideChatPlugin.remote("mine", {
   ticks: { send: { gives: ["threads"] } },
 })
 
-export const SideChat = sideChatPlugin.remote("thread", {
+const SideChatV5 = sideChatPlugin.remote("thread", {
   version: 5,
   params: { session: SessionId, conversation: ConversationKey, pane: str({ min: 1, max: 64 }), point: int({ min: 0 }) },
   hostAddress: ({ session }) => Session({ session }),
   admission: obj({}),
   state: { turns: arr(Turn), current: union([Turn, nul()]), threads: arr(Summary),
-    // The text the open thread is about, when it is about an earlier point.
+    // A line about the entry the open thread belongs to, when it was opened on one.
     about: union([str(), nul()]),
     // The open thread knows which entry it is about, so `read` answers.
     branchable: bool(),
@@ -69,3 +70,7 @@ export const SideChat = sideChatPlugin.remote("thread", {
   },
   ticks: { send: { gives: ["turns", "current", "threads", "about", "branchable", "read", "ask", "refresh", "show", "back", "remove", "discard"] } },
 })
+// Version 6: `read` also says whether the thread is live. Plugins built with version 5 are still served.
+export const SideChat = evolve(SideChatV5, (e) =>
+  e.result("read", obj({ at: int(), live: bool(), turns: arr(obj({ question: str(), reply: unknown() })) })),
+)

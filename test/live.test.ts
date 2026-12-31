@@ -12,6 +12,6 @@ test("only calls in progress, with arguments and output", () => {
       { callId: "b", name: "read", status: "done", output: "old" },
     ],
   } as never
-  assert.equal(running(live, entries), 'tool: bash\narguments: {"command":"make"}\noutput so far:\nstep 1')
-  assert.equal(running(undefined, entries), "")
+  assert.deepEqual(running(live, entries), ['tool running: bash\narguments: {"command":"make"}\noutput so far:\nstep 1'])
+  assert.deepEqual(running(undefined, entries), [])
 })

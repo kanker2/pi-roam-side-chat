@@ -5,7 +5,7 @@ export const messages = sideChatPlugin.messages({
     title: "Side Chat",
     command: "Side Chat: Ask a side question",
     intro:
-      "Ask without interrupting Pi. No tools: it only sees the ones running now. Chats are saved until you delete them.",
+      "Ask without interrupting Pi. No tools: it reads the chat up to the question or entry it is about. Chats are saved until you delete them.",
     placeholder: "Ask a side question…",
     followUp: "Ask a follow-up…",
     footer: "No tools",
@@ -26,7 +26,7 @@ export const messages = sideChatPlugin.messages({
   "zh-Hant": {
     title: "Side Chat",
     command: "Side Chat：順便問一下",
-    intro: "提問不會打斷 Pi。不能使用工具，只看得到執行中的工具。問答會保存到你刪除為止。",
+    intro: "提問不會打斷 Pi。不能使用工具，只讀到所針對的問題或項目為止。問答會保存到你刪除為止。",
     placeholder: "順便問一下…",
     followUp: "繼續追問…",
     footer: "不使用工具",
